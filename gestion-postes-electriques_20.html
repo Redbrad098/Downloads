@@ -12613,676 +12613,6 @@ function downloadDoc(html, filename){
 }
 
 /* =========================================================================
-   INIT
-========================================================================= */
-(async function init(){
-  let savedTheme; try{savedTheme=localStorage.getItem('gpe_theme');}catch(e){}
-  if(savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
-  renderSidebar(); renderTopbar(); renderContent();
-  await loadAll();
-  loadPinState();
-  document.getElementById('app').style.opacity='0';
-  document.getElementById('app').style.transition='opacity .5s ease';
-  function showApp(){
-    const sp=document.getElementById('splashScreen');
-    if(sp){sp.classList.add('hidden');setTimeout(()=>{sp.remove();},700);}
-    document.getElementById('app').style.opacity='1';
-    if(DB.security && DB.security.pinEnabled && DB.security.pin){
-      showPinLockScreen();
-    } else {
-      renderAll();
-    }
-    checkExportReminder();
-    /* Footer link navigation */
-    document.addEventListener('click', function(e){
-      const fl = e.target.closest('.footer-link[data-nav]');
-      if(fl){ e.preventDefault(); route=fl.dataset.nav; renderAll(); window.scrollTo({top:0,behavior:'smooth'}); }
-    });
-    document.addEventListener('keydown', function(e){
-      if(document.getElementById('pinLockOverlay')) return;
-      if(cmdPaletteOpen) return;
-      if(document.querySelector('.modal-backdrop')){
-        if(e.key==='Escape'){
-          const last = document.querySelector('.modal-backdrop');
-          if(last) last.remove();
-        }
-        return;
-      }
-      const isInput = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
-      if(e.ctrlKey || e.metaKey){
-        if(e.key==='k' || e.key==='K'){
-          e.preventDefault();
-          openCommandPalette();
-          return;
-        }
-        if(e.key==='f' || e.key==='F'){
-          e.preventDefault();
-          const sb = document.getElementById('globalSearchInput');
-          if(sb) sb.focus();
-        }
-        if(e.key==='n' || e.key==='N'){
-          e.preventDefault();
-          if(MODULES[route]){ openForm(route); }
-          else if(INSPECTION_MODULES[route]){ openInspectionForm(route); }
-        }
-      }
-      if(!isInput && !e.ctrlKey && !e.metaKey && !e.altKey){
-        if(e.key==='/'){
-          e.preventDefault();
-          const sb = document.getElementById('globalSearchInput');
-          if(sb) sb.focus();
-        }
-        if(e.key==='g'){
-          e.preventDefault();
-          if(MODULES[route]){
-            const el = document.getElementById('content');
-            if(el) renderModuleList(el, route);
-          }
-        }
-        if(e.key==='d'){e.preventDefault();route='dashboard';renderAll();}
-        if(e.key==='p'){e.preventDefault();route='planning';renderAll();}
-        if(e.key==='s'&&!document.getElementById('searchBox')){e.preventDefault();route='stock';renderAll();}
-      }
-      if(DB.security && DB.security.pinEnabled) resetInactivityTimer();
-    });
-    let _lastMouseReset=0;
-    document.addEventListener('mousemove', ()=>{ const now=Date.now(); if(now-_lastMouseReset>5000){_lastMouseReset=now; if(DB.security && DB.security.pinEnabled) resetInactivityTimer();} }, {passive:true});
-    /* --- Event bus: refresh sidebar badges when data changes --- */
-    GEEM_Events.on('anomalies:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('interventions:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('workOrders:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('permits:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('articles:changed', ()=>{
-      const alerts = (DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0));
-      if(alerts.length > 0) toast(`⚠ ${alerts.length} article(s) en dessous du seuil d'alerte stock`, true);
-      renderSidebar();
-    });
-    GEEM_Events.on('mouvements:changed', ()=>{
-      const alerts = (DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0));
-      if(alerts.length > 0) GEEM_Events.emitDebounced('stock:alert', alerts, 500);
-    });
-    GEEM_Events.on('isoActions:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('alarms:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('dangers:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('visites:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('turbineMaintenance:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('networkMaintenance:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('teams:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('documents:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('dossiers:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('turbines:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('substations:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('equipment:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('performances:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('isoAudits:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('isoIncidents:changed', ()=>{ renderSidebar(); });
-    GEEM_Events.on('stock:alert', (alerts)=>{
-      if(alerts && alerts.length > 0) toast(`⚠ ${alerts.length} article(s) en dessous du seuil d'alerte stock`, true);
-    });
-    /* --- Auto-save periodic export (every 10 min) --- */
-    let _lastAutosaveHash='';
-    function _computeAutosaveHash(){
-      // Detect actual content changes, not just array lengths
-      let h = '';
-      Object.keys(DB).forEach(k => {
-        const v = DB[k];
-        if(Array.isArray(v)){
-          h += k + v.length;
-          // Sample first + last record for content detection
-          if(v.length > 0){ h += JSON.stringify(v[0]).length; }
-          if(v.length > 1){ h += JSON.stringify(v[v.length-1]).length; }
-        } else if(v && typeof v === 'object'){
-          h += k + Object.keys(v).length;
-        }
-      });
-      return h;
-    }
-    if(!window.__autoBackupInterval) window.__autoBackupInterval=setInterval(()=>{
-      try{
-        const hash = _computeAutosaveHash();
-        if(hash === _lastAutosaveHash) return;
-        _lastAutosaveHash = hash;
-        const backup = JSON.stringify(DB);
-        const compressed = compressStr(backup);
-        try{localStorage.setItem('geem_autosave', compressed);}
-        catch(e){
-          try{localStorage.removeItem('geem_autosave');localStorage.setItem('geem_autosave', backup);}
-          catch(e2){toast('Sauvegarde automatique échouée — mémoire pleine.',true);}
-        }
-        localStorage.setItem('geem_autosave_ts', String(Date.now()));
-      }catch(e){}
-    }, 600000);
-  }
-
-  /* =========================================================================
-     1. NOTIFICATION CENTER — real-time alerts engine
-  ========================================================================= */
-  const GEEM_Notifications = {
-    _alerts: [],
-    _readIds: new Set(JSON.parse(localStorage.getItem('geem_notif_read')||'[]')),
-
-    scan(){
-      const a = [];
-      const now = Date.now();
-      const today = new Date().toISOString().slice(0,10);
-      // Anomalies non clôturées
-      (DB.anomalies||[]).forEach(r=>{
-        if(r.statut && r.statut !== 'Clôturée'){
-          a.push({id:r.id||'ano-'+Math.random(), type:'alert', icon:ICONS.anomalie,
-            text:`Anomalie ${r.gravite||''}: ${r.anomalie||r.description||r.poste||'—'}`,
-            meta:r.date||'', module:'anomalies', link:r.id});
-        }
-      });
-      // Interventions en retard
-      (DB.interventions||[]).forEach(r=>{
-        if(r.datePrevue && r.datePrevue < today && r.statut !== 'Clôturée' && r.statut !== 'Terminée'){
-          a.push({id:r.id||'int-'+Math.random(), type:'warning', icon:ICONS.intervention,
-            text:`Intervention en retard: ${r.equipement||r.description||'—'}`,
-            meta:`Prévue le ${r.datePrevue}`, module:'interventions', link:r.id});
-        }
-      });
-      // Work orders ouverts > 7 jours
-      (DB.workOrders||[]).forEach(r=>{
-        if(r.statut && !['Clôturé','Terminé','Annulé'].includes(r.statut)){
-          const created = r.dateCreation||r.date||'';
-          if(created && created < today){
-            a.push({id:r.id||'wo-'+Math.random(), type:'info', icon:ICONS.workOrder,
-              text:`Ordre de travail: ${r.titre||r.description||r.equipement||'—'}`,
-              meta:`Statut: ${r.statut}`, module:'workOrders', link:r.id});
-          }
-        }
-      });
-      // Stock sous seuil
-      const lowStock = (DB.articles||[]).filter(x=>Number(x.quantite)<=Number(x.seuilAlerte||0));
-      if(lowStock.length > 0){
-        a.push({id:'stock-alert', type:'warning', icon:ICONS.stock,
-          text:`${lowStock.length} article(s) en dessous du seuil d'alerte stock`,
-          meta:lowStock.map(x=>x.reference).slice(0,3).join(', ') + (lowStock.length>3?'...':''),
-          module:'stock'});
-      }
-      // Alarms SCADA non acquittées
-      (DB.alarms||[]).forEach(r=>{
-        if(!r.acknowledged){
-          a.push({id:r.id||'alm-'+Math.random(), type:'alert', icon:ICONS.scada,
-            text:`Alarme SCADA: ${r.message||r.equipement||'—'}`,
-            meta:r.date||'', module:'alarms', link:r.id});
-        }
-      });
-      // Dangers actifs
-      (DB.dangers||[]).forEach(r=>{
-        if(r.statut && r.statut !== 'Clôturée' && r.statut !== 'Résolue'){
-          a.push({id:r.id||'dng-'+Math.random(), type:'alert', icon:ICONS.danger,
-            text:`Danger actif: ${r.situation||r.description||'—'}`,
-            meta:r.date||'', module:'dangers', link:r.id});
-        }
-      });
-      // Turbines maintenance overdue
-      (DB.turbineMaintenance||[]).forEach(r=>{
-        if(r.datePrevue && r.datePrevue < today && r.statut !== 'Terminée'){
-          a.push({id:r.id||'tm-'+Math.random(), type:'warning', icon:ICONS.turbine,
-            text:`Maintenance turbine en retard: ${r.turbine||r.equipement||'—'}`,
-            meta:`Prévue le ${r.datePrevue}`, module:'turbineMaintenance', link:r.id});
-        }
-      });
-      // ISO incidents non clôturés
-      (DB.isoIncidents||[]).forEach(r=>{
-        if(r.statut && r.statut !== 'Clôturé'){
-          a.push({id:r.id||'iso-'+Math.random(), type:'alert', icon:ICONS.hse,
-            text:`Incident ISO: ${r.description||r.equipement||'—'}`,
-            meta:r.date||'', module:'isoIncidents', link:r.id});
-        }
-      });
-      // Permis expirés ou bientôt
-      (DB.permits||[]).forEach(r=>{
-        if(r.dateFin && r.statut === 'Actif'){
-          const daysLeft = Math.ceil((new Date(r.dateFin) - new Date(today))/(86400000));
-          if(daysLeft <= 7 && daysLeft >= 0){
-            a.push({id:r.id||'perm-'+Math.random(), type:'warning', icon:ICONS.lock,
-              text:`Permis expire dans ${daysLeft}j: ${r.titre||r.type||'—'}`,
-              meta:`Expire le ${r.dateFin}`, module:'permits', link:r.id});
-          } else if(daysLeft < 0){
-            a.push({id:r.id||'perm-exp-'+Math.random(), type:'alert', icon:ICONS.lock,
-              text:`Permis expiré: ${r.titre||r.type||'—'}`,
-              meta:`Expiré le ${r.dateFin}`, module:'permits', link:r.id});
-          }
-        }
-      });
-      this._alerts = a;
-      this._updateBadge();
-      this._renderList();
-    },
-
-    _updateBadge(){
-      const badge = document.getElementById('notifBadge');
-      if(!badge) return;
-      const unread = this._alerts.filter(a=>!this._readIds.has(a.id)).length;
-      badge.textContent = unread;
-      badge.classList.toggle('zero', unread === 0);
-      const bell = document.getElementById('notifBellBtn');
-      if(bell) bell.querySelector('svg').outerHTML = unread > 0 ? ICONS.bellRing : ICONS.bell;
-    },
-
-    _renderList(){
-      const list = document.getElementById('notifList');
-      if(!list) return;
-      if(this._alerts.length === 0){
-        list.innerHTML = '<div class="notif-empty">✅ Aucune notification active</div>';
-        return;
-      }
-      const grouped = {alert:[], warning:[], info:[], success:[]};
-      this._alerts.forEach(a=>{
-        const unread = !this._readIds.has(a.id);
-        if(grouped[a.type]) grouped[a.type].push({...a, unread});
-      });
-      let html = '';
-      const sections = [
-        {key:'alert', label:'Critiques', icon:ICONS.danger},
-        {key:'warning', label:'Avertissements', icon:ICONS.warn},
-        {key:'info', label:'Informations', icon:ICONS.eye}
-      ];
-      sections.forEach(s=>{
-        const items = grouped[s.key];
-        if(items.length === 0) return;
-        html += `<div class="notif-section">${s.label} (${items.length})</div>`;
-        items.forEach(n=>{
-          html += `<div class="notif-item${n.unread?' unread':''}" data-notif-id="${n.id}" data-notif-module="${n.module||''}" data-notif-link="${n.link||''}">
-            <div class="notif-icon ${n.type}">${n.icon}</div>
-            <div class="notif-body">
-              <div class="notif-text">${esc(n.text)}</div>
-              <div class="notif-meta">${esc(n.meta)}</div>
-            </div>
-          </div>`;
-        });
-      });
-      list.innerHTML = html;
-      list.querySelectorAll('.notif-item').forEach(el=>{
-        el.onclick = ()=>{
-          const nid = el.dataset.notifId;
-          const mod = el.dataset.notifModule;
-          this._readIds.add(nid);
-          localStorage.setItem('geem_notif_read', JSON.stringify([...this._readIds].slice(-200)));
-          this._updateBadge();
-          el.classList.remove('unread');
-          if(mod && typeof renderContent === 'function'){
-            document.getElementById('notifPanel').classList.remove('open');
-            window.currentRoute = mod;
-            renderContent();
-          }
-        };
-      });
-    },
-
-    markAllRead(){
-      this._alerts.forEach(a=>this._readIds.add(a.id));
-      localStorage.setItem('geem_notif_read', JSON.stringify([...this._readIds].slice(-200)));
-      this._updateBadge();
-      this._renderList();
-    },
-
-    init(){
-      this.scan();
-      // Bind bell click
-      const bell = document.getElementById('notifBellBtn');
-      const panel = document.getElementById('notifPanel');
-      const clearBtn = document.getElementById('notifClearBtn');
-      if(bell && panel){
-        bell.onclick = (e)=>{
-          e.stopPropagation();
-          panel.classList.toggle('open');
-        };
-        document.addEventListener('click', (e)=>{
-          if(!panel.contains(e.target) && !bell.contains(e.target)){
-            panel.classList.remove('open');
-          }
-        });
-      }
-      if(clearBtn) clearBtn.onclick = ()=> this.markAllRead();
-      // Auto-scan every 30s
-      setInterval(()=> this.scan(), 30000);
-      // Listen to data changes
-      ['anomalies','interventions','workOrders','articles','alarms','dangers','turbineMaintenance','isoIncidents','permits'].forEach(k=>{
-        GEEM_Events.on(k+':changed', ()=> this.scan());
-      });
-    }
-  };
-  window.GEEM_Notifications = GEEM_Notifications;
-
-  /* =========================================================================
-     2. CASCADE DELETES — find all linked records before deleting
-  ========================================================================= */
-  const GEEM_Cascade = {
-    graph: {
-      substations: ['equipment','anomalies','interventions','workOrders','visites','dangers'],
-      equipment: ['anomalies','interventions','workOrders','visites'],
-      turbines: ['turbineMaintenance','turbineIntervention','turbineCorrective','alarms','performances'],
-      anomaly: ['interventions','workOrders'],
-      intervention: ['workOrders'],
-    },
-    findRefs(sourceKey, sourceId){
-      const refs = {};
-      const targets = this.graph[sourceKey] || [];
-      targets.forEach(tk=>{
-        const items = (DB[tk]||[]).filter(r=>{
-          return r[sourceKey] === sourceId || r[sourceKey+'_id'] === sourceId || r.equipement_id === sourceId || r.turbine_id === sourceId || r.poste_id === sourceId;
-        });
-        if(items.length > 0) refs[tk] = items;
-      });
-      return refs;
-    },
-    async cascadeDelete(sourceKey, sourceIds, mode='reassign'){
-      // mode: 'cascade' = delete all linked, 'reassign' = unlink (set FK to null)
-      let count = 0;
-      for(const sid of sourceIds){
-        const refs = this.findRefs(sourceKey, sid);
-        for(const [tk, items] of Object.entries(refs)){
-          for(const item of items){
-            if(mode === 'cascade'){
-              const idx = (DB[tk]||[]).findIndex(r=>r.id===item.id);
-              if(idx >= 0){ DB[tk].splice(idx,1); count++; }
-            } else {
-              // Reassign: clear the foreign key
-              ['poste','equipement','turbine','anomalie','intervention'].forEach(fk=>{
-                if(item[fk+'_id'] || item[fk] === sid) item[fk] = '';
-              });
-            }
-          }
-          if(mode !== 'cascade') await saveKey(tk);
-        }
-      }
-      return count;
-    }
-  };
-  window.GEEM_Cascade = GEEM_Cascade;
-
-  /* =========================================================================
-     3. FK VALIDATION — enforce referential integrity in forms
-  ========================================================================= */
-  const GEEM_FK = {
-    rules: {
-      anomalie: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
-      intervention: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
-      workOrder: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
-      turbineMaintenance: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
-      turbineIntervention: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
-      turbineCorrective: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
-      visite: { required: ['poste'], validRefs: { poste: 'substations' }},
-      danger: { required: ['poste'], validRefs: { poste: 'substations' }},
-      alarm: { required: ['equipement'], validRefs: { equipement: 'equipment' }},
-      performance: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
-    },
-    validate(moduleKey, data){
-      const rule = this.rules[moduleKey];
-      if(!rule) return {ok:true};
-      const errors = [];
-      for(const fk of (rule.required||[])){
-        const val = data[fk] || data[fk+'_id'] || '';
-        if(!val || String(val).trim() === '') errors.push(`Le champ "${fk}" est obligatoire`);
-      }
-      for(const [fk, refKey] of Object.entries(rule.validRefs||{})){
-        const val = data[fk] || data[fk+'_id'] || '';
-        if(val && String(val).trim() !== ''){
-          const exists = (DB[refKey]||[]).some(r=> r.id === val || r.nom === val || r.reference === val);
-          if(!exists) errors.push(`"${val}" n'existe pas dans ${refKey}`);
-        }
-      }
-      return errors.length > 0 ? {ok:false, errors} : {ok:true};
-    },
-    showErrors(errors){
-      if(errors && errors.length > 0){
-        toast('❌ ' + errors.join(' · '), true);
-        return false;
-      }
-      return true;
-    }
-  };
-  window.GEEM_FK = GEEM_FK;
-
-  /* =========================================================================
-     4. INTERCONNECTIONS — cross-module data enrichment
-  ========================================================================= */
-  const GEEM_Interconnect = {
-    getLinkedWorkOrders(interventionId){
-      return (DB.workOrders||[]).filter(wo=>wo.intervention_id === interventionId || wo.intervention === interventionId);
-    },
-    getLinkedCAPA(workOrderId){
-      return (DB.isoActions||[]).filter(a=>a.workOrder_id === workOrderId || a.workOrder === workOrderId);
-    },
-    getTurbineMaintenances(turbineId){
-      return (DB.turbineMaintenance||[]).filter(m=>m.turbine_id === turbineId || m.turbine === turbineId);
-    },
-    getOilAnalyses(equipement, poste){
-      return (DB.oilAnalysis||[]).filter(o=>o.equipement === equipement && (!poste || o.poste === poste));
-    },
-    getLinkedVisites(poste){
-      return (DB.visites||[]).filter(v=>v.poste === poste);
-    },
-    getLinkedAnomalies(equipement, poste){
-      return (DB.anomalies||[]).filter(a=>(equipement && a.equipement === equipement) || (poste && a.poste === poste));
-    },
-    getMaintenancePlanifiee(turbineId, period){
-      const now = new Date();
-      return (DB.turbineMaintenance||[]).filter(m=>{
-        if(m.turbine_id !== turbineId && m.turbine !== turbineId) return false;
-        if(period === 'month') return m.datePrevue && m.datePrevue.slice(0,7) === now.toISOString().slice(0,7);
-        if(period === 'quarter'){
-          const q = Math.floor(now.getMonth()/3);
-          const mq = Math.floor(new Date(m.datePrevue).getMonth()/3);
-          return m.datePrevue && m.datePrevue.slice(0,4) === now.toISOString().slice(0,4) && mq === q;
-        }
-        return true;
-      });
-    },
-    enrichWithLinks(record, moduleKey){
-      const linked = {};
-      if(moduleKey === 'interventions'){
-        linked.workOrders = this.getLinkedWorkOrders(record.id);
-        linked.anomalie = record.anomalie ? (DB.anomalies||[]).find(a=>a.id===record.anomalie) : null;
-      }
-      if(moduleKey === 'substations'){
-        linked.equipment = (DB.equipment||[]).filter(e=>e.poste_id === record.id || e.poste === record.nom);
-        linked.anomalies = this.getLinkedAnomalies(null, record.nom);
-        linked.visites = this.getLinkedVisites(record.nom);
-      }
-      if(moduleKey === 'turbineMaintenance'){
-        linked.turbine = (DB.turbines||[]).find(t=>t.id===record.turbine_id || t.id===record.turbine);
-        linked.corrective = (DB.turbineCorrective||[]).filter(c=>c.turbine_id === record.turbine_id);
-      }
-      if(moduleKey === 'workOrders'){
-        linked.capa = this.getLinkedCAPA(record.id);
-        linked.intervention = record.intervention_id ? (DB.interventions||[]).find(i=>i.id===record.intervention_id) : null;
-      }
-      record._linked = linked;
-      return record;
-    }
-  };
-  window.GEEM_Interconnect = GEEM_Interconnect;
-
-  /* =========================================================================
-     5. PERFORMANCE — Web Worker for AI + lazy-load
-  ========================================================================= */
-  const GEEM_Perf = {
-    _aiWorker: null,
-    _moduleLoadState: {},
-
-    initLazyLoad(){
-      // Defer non-critical modules until after first paint
-      if('requestIdleCallback' in window){
-        requestIdleCallback(()=>{ this._preloadHeavyModules(); });
-      } else {
-        setTimeout(()=>{ this._preloadHeavyModules(); }, 2000);
-      }
-    },
-    _preloadHeavyModules(){
-      ['turbineMaintenance','turbineIntervention','turbineCorrective','networkMaintenance'].forEach(mk=>{
-        if(!this._moduleLoadState[mk]){
-          this._moduleLoadState[mk] = 'loaded';
-        }
-      });
-    },
-    initAIWorker(){
-      try {
-        const blob = new Blob([`
-          self.onmessage = function(e){
-            const {type, data} = e.data;
-            if(type === 'analyze'){
-              // Compute simple analytics without blocking UI
-              const result = {
-                anomalies: { total: data.anomalies?.length || 0, open: (data.anomalies||[]).filter(a=>a.statut!=='Clôturée').length },
-                interventions: { total: data.interventions?.length || 0, overdue: (data.interventions||[]).filter(i=>i.datePrevue && i.datePrevenue < new Date().toISOString().slice(0,10)).length },
-                stock: { articles: data.articles?.length || 0, alert: (data.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0)).length }
-              };
-              self.postMessage({type:'analysisResult', data:result});
-            }
-          };
-        `], {type:'application/javascript'});
-        this._aiWorker = new Worker(URL.createObjectURL(blob));
-        this._aiWorker.onmessage = (e)=>{
-          if(e.data.type === 'analysisResult'){
-            window.__aiAnalysisResult = e.data.data;
-          }
-        };
-      } catch(err){
-        // Worker not supported, fail silently
-        this._aiWorker = null;
-      }
-    },
-    runAnalysis(){
-      if(this._aiWorker){
-        this._aiWorker.postMessage({type:'analyze', data:{
-          anomalies: DB.anomalies,
-          interventions: DB.interventions,
-          articles: DB.articles,
-          workOrders: DB.workOrders,
-          turbines: DB.turbines
-        }});
-      }
-    },
-    getMemoryUsage(){
-      try {
-        const used = new Blob([JSON.stringify(DB)]).size;
-        return { used: Math.round(used/1024), unit: 'KB' };
-      } catch(e){ return {used:'?'}; }
-    },
-    optimizeDOM(){
-      // Virtualize long lists when > 50 items
-      const lists = document.querySelectorAll('.table-container tbody');
-      lists.forEach(tbody=>{
-        const rows = tbody.querySelectorAll('tr');
-        if(rows.length > 50){
-          rows.forEach((r,i)=>{ if(i > 40) r.style.contentVisibility = 'auto'; });
-        }
-      });
-    }
-  };
-  window.GEEM_Perf = GEEM_Perf;
-
-  /* --- Init on app start --- */
-  setTimeout(()=>{
-    GEEM_Perf.initLazyLoad();
-    GEEM_Perf.initAIWorker();
-    GEEM_Perf.runAnalysis();
-    GEEM_Perf.optimizeDOM();
-    // Notifications are bound in renderTopbar() + scanned here
-    GEEM_Notifications.scan();
-    // Auto-scan every 30s + on data changes (single source, no duplicate)
-    if(!window.__notifScanInterval){
-      window.__notifScanInterval = setInterval(()=> GEEM_Notifications.scan(), 30000);
-    }
-    ['anomalies','interventions','workOrders','articles','alarms','dangers','turbineMaintenance','isoIncidents','permits'].forEach(k=>{
-      GEEM_Events.on(k+':changed', ()=> GEEM_Notifications.scan());
-    });
-  }, 1000);
-  const enterBtn=document.querySelector('.sp-enter');
-  if(enterBtn) enterBtn.onclick=showApp;
-  const sp=document.getElementById('splashScreen');
-  if(!sp || !enterBtn) showApp();
-  else {
-    function counter(id,target,sfx){
-      let cur=0;const step=target/125;const el=document.getElementById(id);if(!el)return;
-      setTimeout(()=>{const iv=setInterval(()=>{cur+=step;if(cur>=target){cur=target;clearInterval(iv);}el.textContent=Math.floor(cur)+sfx;},16);},1500);
-    }
-    counter('spStat1',DB.turbines.length||96);
-    counter('spStat2',DB.anomalies.length);
-    counter('spStat3',DB.visites.length);
-    counter('spStat4',Math.round(DB.interventions.filter(i=>i.statut==='Terminée').length/Math.max(DB.interventions.length,1)*100),'%');
-  }
-/* =========================================================================
-   API REST LOCALE — Intégration avec systèmes externes
-   Endpoints simulés en mémoire, accessibles via GEEM_API.*
-   Compatible avec les requêtes fetch pour intégration SCADA/EMS/GMAO
-========================================================================== */
-const GEEM_API = {
-  version: '2.0',
-  _corsHeaders(){ return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization','Content-Type':'application/json'}; },
-  _auth(req){ const auth=req.headers?.Authorization||req.headers?.authorization||''; const token=auth.replace('Bearer ',''); const users=DB.security?.users||[]; return users.find(u=>u.id===token||u.username===token)||null; },
-  _hasPerm(user,route){ if(!user) return false; const role=ROLES[user.role]; if(!role) return false; if(role.permissions.includes('*')) return true; return role.permissions.includes(route); },
-  async handleRequest(method,path,body,headers){
-    try{
-      const segments=path.replace(/^\/api\//,'').split('/').filter(Boolean);
-      const endpoint=segments[0]; const id=segments[1];
-      if(method==='OPTIONS') return {status:200,headers:this._corsHeaders(),body:{}};
-      const user=this._auth({headers});
-      if(!user&&endpoint!=='health'&&endpoint!=='auth') return {status:401,body:{error:'Non autorisé — token requis'}};
-      switch(endpoint){
-        case 'health': return {status:200,body:{status:'ok',version:this.version,timestamp:new Date().toISOString(),db_keys:Object.keys(DB).length}};
-        case 'auth':
-          if(method==='POST'){const r=await loginWithCredentials(body?.username,body?.password||'');return {status:r.success?200:401,body:r};}
-          return {status:200,body:{user:{id:user.id,username:user.username,role:user.role},permissions:ROLES[user.role]?.permissions||[]}};
-        case 'logout': if(method==='POST'){await logout();return {status:200,body:{success:true}};} break;
-        case 'users':
-          if(!this._hasPerm(user,'settings')) return {status:403,body:{error:'Accès refusé'}};
-          if(method==='GET') return {status:200,body:(DB.security?.users||[]).map(u=>({id:u.id,username:u.username,role:u.role,active:u.active}))};
-          if(method==='POST'){const nu={id:uid(),username:body.username,password:body.password?await simpleHash(body.password):'',role:body.role||'Viewer',active:true};if(!DB.security.users)DB.security.users=[];DB.security.users.push(nu);await saveKey('security');return {status:201,body:{id:nu.id,username:nu.username,role:nu.role}};} break;
-        case 'turbines':
-          if(method==='GET') return {status:200,body:DB.turbines||[]};
-          if(method==='POST'&&this._hasPerm(user,'windFarm')){const t=Object.assign({id:uid()},body);if(!DB.turbines)DB.turbines=[];DB.turbines.push(t);await saveKey('turbines');return {status:201,body:t};}
-          if(method==='PUT'&&id&&this._hasPerm(user,'windFarm')){const idx=(DB.turbines||[]).findIndex(t=>t.id===id);if(idx>=0){Object.assign(DB.turbines[idx],body);await saveKey('turbines');return {status:200,body:DB.turbines[idx]};}return {status:404,body:{error:'Non trouvée'}};}
-          if(method==='DELETE'&&id&&this._hasPerm(user,'windFarm')){DB.turbines=(DB.turbines||[]).filter(t=>t.id!==id);await saveKey('turbines');return {status:200,body:{success:true}};} break;
-        case 'substations':
-          if(method==='GET') return {status:200,body:DB.substations||[]};
-          if(method==='POST'&&this._hasPerm(user,'substations')){const s=Object.assign({id:uid()},body);if(!DB.substations)DB.substations=[];DB.substations.push(s);await saveKey('substations');return {status:201,body:s};}
-          if(method==='PUT'&&id&&this._hasPerm(user,'substations')){const idx=(DB.substations||[]).findIndex(s=>s.id===id);if(idx>=0){Object.assign(DB.substations[idx],body);await saveKey('substations');return {status:200,body:DB.substations[idx]};}return {status:404,body:{error:'Non trouvé'}};} break;
-        case 'equipment':
-          if(method==='GET') return {status:200,body:DB.equipment||[]};
-          if(method==='POST'&&this._hasPerm(user,'substations')){const e=Object.assign({id:uid()},body);if(!DB.equipment)DB.equipment=[];DB.equipment.push(e);await saveKey('equipment');return {status:201,body:e};}
-          if(method==='PUT'&&id&&this._hasPerm(user,'substations')){const idx=(DB.equipment||[]).findIndex(e=>e.id===id);if(idx>=0){Object.assign(DB.equipment[idx],body);await saveKey('equipment');return {status:200,body:DB.equipment[idx]};}return {status:404,body:{error:'Non trouvé'}};}
-          if(method==='DELETE'&&id&&this._hasPerm(user,'substations')){DB.equipment=(DB.equipment||[]).filter(e=>e.id!==id);await saveKey('equipment');return {status:200,body:{success:true}};} break;
-        case 'scada':
-          if(method==='GET') return {status:200,body:{points:DB.scadaPoints||[],alarms:DB.alarms||[]}};
-          if(method==='POST'){if(body?.type==='alarm'){const a=Object.assign({id:uid(),acknowledged:false,date:new Date().toISOString().slice(0,19).replace('T',' ')},body);if(!DB.alarms)DB.alarms=[];DB.alarms.push(a);await saveKey('alarms');return {status:201,body:a};}if(body?.type==='point'){const p=Object.assign({id:uid()},body);if(!DB.scadaPoints)DB.scadaPoints=[];DB.scadaPoints.push(p);await saveKey('scadaPoints');return {status:201,body:p};}}
-          if(method==='PUT'&&id){const alarm=(DB.alarms||[]).find(a=>a.id===id);if(alarm){Object.assign(alarm,body);await saveKey('alarms');return {status:200,body:alarm};}return {status:404,body:{error:'Non trouvée'}};} break;
-        case 'performances':
-          if(method==='GET') return {status:200,body:DB.performances||[]};
-          if(method==='POST'&&this._hasPerm(user,'performance')){const p=Object.assign({id:uid()},body);if(!DB.performances)DB.performances=[];DB.performances.push(p);await saveKey('performances');return {status:201,body:p};} break;
-        case 'interventions':case 'anomalies':case 'visites':case 'dangers':case 'workOrders':case 'permits':
-          if(method==='GET') return {status:200,body:DB[endpoint]||[]};
-          if(method==='POST'&&canEdit()){const r=Object.assign({id:uid(),createdAt:new Date().toISOString()},body);if(!DB[endpoint])DB[endpoint]=[];DB[endpoint].push(r);await saveKey(endpoint);return {status:201,body:r};}
-          if(method==='PUT'&&id&&canEdit()){const idx=(DB[endpoint]||[]).findIndex(r=>r.id===id);if(idx>=0){Object.assign(DB[endpoint][idx],body);await saveKey(endpoint);return {status:200,body:DB[endpoint][idx]};}return {status:404,body:{error:'Non trouvé'}};}
-          if(method==='DELETE'&&id&&canDelete()){DB[endpoint]=(DB[endpoint]||[]).filter(r=>r.id!==id);await saveKey(endpoint);return {status:200,body:{success:true}};} break;
-        case 'teams':
-          if(method==='GET') return {status:200,body:DB.teams||[]};
-          if(method==='POST'&&canEdit()){const t=Object.assign({id:uid()},body);if(!DB.teams)DB.teams=[];DB.teams.push(t);await saveKey('teams');return {status:201,body:t};} break;
-        case 'stock':
-          if(method==='GET') return {status:200,body:{articles:DB.articles||[],mouvements:DB.mouvements||[]}};
-          if(method==='POST'&&canEdit()){if(body?.type==='article'){const a=Object.assign({id:uid()},body);DB.articles.push(a);await saveKey('articles');return {status:201,body:a};}if(body?.type==='mouvement'){const m=Object.assign({id:uid()},body);DB.mouvements.push(m);await saveKey('mouvements');return {status:201,body:m};}} break;
-        case 'dashboard':
-          if(method==='GET') return {status:200,body:{turbines_count:(DB.turbines||[]).length,equipment_count:(DB.equipment||[]).length,interventions_count:(DB.interventions||[]).length,anomalies_open:(DB.anomalies||[]).filter(a=>a.statut!=='Clôturée').length,alarms_active:(DB.alarms||[]).filter(a=>!a.acknowledged).length,stock_alerts:(DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0)).length,permits_active:(DB.permits||[]).filter(p=>p.statut==='Actif').length}}; break;
-        case 'export':
-          if(method==='GET'&&this._hasPerm(user,'settings')){const data={};Object.keys(DB).forEach(k=>{data[k]=DB[k];});return {status:200,headers:{...this._corsHeaders(),'Content-Disposition':'attachment; filename="GEEM_'+todayISO()+'.json"'},body:data};}
-          return {status:403,body:{error:'Accès refusé'}};
-        default: return {status:404,body:{error:'Endpoint inconnu: '+endpoint,available:['health','auth','users','turbines','substations','equipment','scada','performances','interventions','anomalies','visites','dangers','workOrders','permits','teams','stock','dashboard','export']}};
-      }
-    }catch(e){return {status:500,body:{error:'Erreur serveur',message:e.message}};}
-    return {status:400,body:{error:'Requête invalide'}};
-  },
-  get(path,headers){return this.handleRequest('GET',path,null,headers);},
-  post(path,body,headers){return this.handleRequest('POST',path,body,headers);},
-  put(path,body,headers){return this.handleRequest('PUT',path,body,headers);},
-  delete(path,headers){return this.handleRequest('DELETE',path,null,headers);},
-};
-window.GEEM_API = GEEM_API;
-
-/* =========================================================================
    GEEM_AI — Assistant Maintenance IA intégré
    Moteur de diagnostic, suggestions prédictives, chat contextuel
 ========================================================================== */
@@ -14069,6 +13399,676 @@ function renderExec(el){
         '</div></div>'+
       '</div></div>';
 }
+
+/* =========================================================================
+   INIT
+========================================================================= */
+(async function init(){
+  let savedTheme; try{savedTheme=localStorage.getItem('gpe_theme');}catch(e){}
+  if(savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+  renderSidebar(); renderTopbar(); renderContent();
+  await loadAll();
+  loadPinState();
+  document.getElementById('app').style.opacity='0';
+  document.getElementById('app').style.transition='opacity .5s ease';
+  function showApp(){
+    const sp=document.getElementById('splashScreen');
+    if(sp){sp.classList.add('hidden');setTimeout(()=>{sp.remove();},700);}
+    document.getElementById('app').style.opacity='1';
+    if(DB.security && DB.security.pinEnabled && DB.security.pin){
+      showPinLockScreen();
+    } else {
+      renderAll();
+    }
+    checkExportReminder();
+    /* Footer link navigation */
+    document.addEventListener('click', function(e){
+      const fl = e.target.closest('.footer-link[data-nav]');
+      if(fl){ e.preventDefault(); route=fl.dataset.nav; renderAll(); window.scrollTo({top:0,behavior:'smooth'}); }
+    });
+    document.addEventListener('keydown', function(e){
+      if(document.getElementById('pinLockOverlay')) return;
+      if(cmdPaletteOpen) return;
+      if(document.querySelector('.modal-backdrop')){
+        if(e.key==='Escape'){
+          const last = document.querySelector('.modal-backdrop');
+          if(last) last.remove();
+        }
+        return;
+      }
+      const isInput = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
+      if(e.ctrlKey || e.metaKey){
+        if(e.key==='k' || e.key==='K'){
+          e.preventDefault();
+          openCommandPalette();
+          return;
+        }
+        if(e.key==='f' || e.key==='F'){
+          e.preventDefault();
+          const sb = document.getElementById('globalSearchInput');
+          if(sb) sb.focus();
+        }
+        if(e.key==='n' || e.key==='N'){
+          e.preventDefault();
+          if(MODULES[route]){ openForm(route); }
+          else if(INSPECTION_MODULES[route]){ openInspectionForm(route); }
+        }
+      }
+      if(!isInput && !e.ctrlKey && !e.metaKey && !e.altKey){
+        if(e.key==='/'){
+          e.preventDefault();
+          const sb = document.getElementById('globalSearchInput');
+          if(sb) sb.focus();
+        }
+        if(e.key==='g'){
+          e.preventDefault();
+          if(MODULES[route]){
+            const el = document.getElementById('content');
+            if(el) renderModuleList(el, route);
+          }
+        }
+        if(e.key==='d'){e.preventDefault();route='dashboard';renderAll();}
+        if(e.key==='p'){e.preventDefault();route='planning';renderAll();}
+        if(e.key==='s'&&!document.getElementById('searchBox')){e.preventDefault();route='stock';renderAll();}
+      }
+      if(DB.security && DB.security.pinEnabled) resetInactivityTimer();
+    });
+    let _lastMouseReset=0;
+    document.addEventListener('mousemove', ()=>{ const now=Date.now(); if(now-_lastMouseReset>5000){_lastMouseReset=now; if(DB.security && DB.security.pinEnabled) resetInactivityTimer();} }, {passive:true});
+    /* --- Event bus: refresh sidebar badges when data changes --- */
+    GEEM_Events.on('anomalies:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('interventions:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('workOrders:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('permits:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('articles:changed', ()=>{
+      const alerts = (DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0));
+      if(alerts.length > 0) toast(`⚠ ${alerts.length} article(s) en dessous du seuil d'alerte stock`, true);
+      renderSidebar();
+    });
+    GEEM_Events.on('mouvements:changed', ()=>{
+      const alerts = (DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0));
+      if(alerts.length > 0) GEEM_Events.emitDebounced('stock:alert', alerts, 500);
+    });
+    GEEM_Events.on('isoActions:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('alarms:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('dangers:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('visites:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('turbineMaintenance:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('networkMaintenance:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('teams:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('documents:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('dossiers:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('turbines:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('substations:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('equipment:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('performances:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('isoAudits:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('isoIncidents:changed', ()=>{ renderSidebar(); });
+    GEEM_Events.on('stock:alert', (alerts)=>{
+      if(alerts && alerts.length > 0) toast(`⚠ ${alerts.length} article(s) en dessous du seuil d'alerte stock`, true);
+    });
+    /* --- Auto-save periodic export (every 10 min) --- */
+    let _lastAutosaveHash='';
+    function _computeAutosaveHash(){
+      // Detect actual content changes, not just array lengths
+      let h = '';
+      Object.keys(DB).forEach(k => {
+        const v = DB[k];
+        if(Array.isArray(v)){
+          h += k + v.length;
+          // Sample first + last record for content detection
+          if(v.length > 0){ h += JSON.stringify(v[0]).length; }
+          if(v.length > 1){ h += JSON.stringify(v[v.length-1]).length; }
+        } else if(v && typeof v === 'object'){
+          h += k + Object.keys(v).length;
+        }
+      });
+      return h;
+    }
+    if(!window.__autoBackupInterval) window.__autoBackupInterval=setInterval(()=>{
+      try{
+        const hash = _computeAutosaveHash();
+        if(hash === _lastAutosaveHash) return;
+        _lastAutosaveHash = hash;
+        const backup = JSON.stringify(DB);
+        const compressed = compressStr(backup);
+        try{localStorage.setItem('geem_autosave', compressed);}
+        catch(e){
+          try{localStorage.removeItem('geem_autosave');localStorage.setItem('geem_autosave', backup);}
+          catch(e2){toast('Sauvegarde automatique échouée — mémoire pleine.',true);}
+        }
+        localStorage.setItem('geem_autosave_ts', String(Date.now()));
+      }catch(e){}
+    }, 600000);
+  }
+
+  /* =========================================================================
+     1. NOTIFICATION CENTER — real-time alerts engine
+  ========================================================================= */
+  const GEEM_Notifications = {
+    _alerts: [],
+    _readIds: new Set(JSON.parse(localStorage.getItem('geem_notif_read')||'[]')),
+
+    scan(){
+      const a = [];
+      const now = Date.now();
+      const today = new Date().toISOString().slice(0,10);
+      // Anomalies non clôturées
+      (DB.anomalies||[]).forEach(r=>{
+        if(r.statut && r.statut !== 'Clôturée'){
+          a.push({id:r.id||'ano-'+Math.random(), type:'alert', icon:ICONS.anomalie,
+            text:`Anomalie ${r.gravite||''}: ${r.anomalie||r.description||r.poste||'—'}`,
+            meta:r.date||'', module:'anomalies', link:r.id});
+        }
+      });
+      // Interventions en retard
+      (DB.interventions||[]).forEach(r=>{
+        if(r.datePrevue && r.datePrevue < today && r.statut !== 'Clôturée' && r.statut !== 'Terminée'){
+          a.push({id:r.id||'int-'+Math.random(), type:'warning', icon:ICONS.intervention,
+            text:`Intervention en retard: ${r.equipement||r.description||'—'}`,
+            meta:`Prévue le ${r.datePrevue}`, module:'interventions', link:r.id});
+        }
+      });
+      // Work orders ouverts > 7 jours
+      (DB.workOrders||[]).forEach(r=>{
+        if(r.statut && !['Clôturé','Terminé','Annulé'].includes(r.statut)){
+          const created = r.dateCreation||r.date||'';
+          if(created && created < today){
+            a.push({id:r.id||'wo-'+Math.random(), type:'info', icon:ICONS.workOrder,
+              text:`Ordre de travail: ${r.titre||r.description||r.equipement||'—'}`,
+              meta:`Statut: ${r.statut}`, module:'workOrders', link:r.id});
+          }
+        }
+      });
+      // Stock sous seuil
+      const lowStock = (DB.articles||[]).filter(x=>Number(x.quantite)<=Number(x.seuilAlerte||0));
+      if(lowStock.length > 0){
+        a.push({id:'stock-alert', type:'warning', icon:ICONS.stock,
+          text:`${lowStock.length} article(s) en dessous du seuil d'alerte stock`,
+          meta:lowStock.map(x=>x.reference).slice(0,3).join(', ') + (lowStock.length>3?'...':''),
+          module:'stock'});
+      }
+      // Alarms SCADA non acquittées
+      (DB.alarms||[]).forEach(r=>{
+        if(!r.acknowledged){
+          a.push({id:r.id||'alm-'+Math.random(), type:'alert', icon:ICONS.scada,
+            text:`Alarme SCADA: ${r.message||r.equipement||'—'}`,
+            meta:r.date||'', module:'alarms', link:r.id});
+        }
+      });
+      // Dangers actifs
+      (DB.dangers||[]).forEach(r=>{
+        if(r.statut && r.statut !== 'Clôturée' && r.statut !== 'Résolue'){
+          a.push({id:r.id||'dng-'+Math.random(), type:'alert', icon:ICONS.danger,
+            text:`Danger actif: ${r.situation||r.description||'—'}`,
+            meta:r.date||'', module:'dangers', link:r.id});
+        }
+      });
+      // Turbines maintenance overdue
+      (DB.turbineMaintenance||[]).forEach(r=>{
+        if(r.datePrevue && r.datePrevue < today && r.statut !== 'Terminée'){
+          a.push({id:r.id||'tm-'+Math.random(), type:'warning', icon:ICONS.turbine,
+            text:`Maintenance turbine en retard: ${r.turbine||r.equipement||'—'}`,
+            meta:`Prévue le ${r.datePrevue}`, module:'turbineMaintenance', link:r.id});
+        }
+      });
+      // ISO incidents non clôturés
+      (DB.isoIncidents||[]).forEach(r=>{
+        if(r.statut && r.statut !== 'Clôturé'){
+          a.push({id:r.id||'iso-'+Math.random(), type:'alert', icon:ICONS.hse,
+            text:`Incident ISO: ${r.description||r.equipement||'—'}`,
+            meta:r.date||'', module:'isoIncidents', link:r.id});
+        }
+      });
+      // Permis expirés ou bientôt
+      (DB.permits||[]).forEach(r=>{
+        if(r.dateFin && r.statut === 'Actif'){
+          const daysLeft = Math.ceil((new Date(r.dateFin) - new Date(today))/(86400000));
+          if(daysLeft <= 7 && daysLeft >= 0){
+            a.push({id:r.id||'perm-'+Math.random(), type:'warning', icon:ICONS.lock,
+              text:`Permis expire dans ${daysLeft}j: ${r.titre||r.type||'—'}`,
+              meta:`Expire le ${r.dateFin}`, module:'permits', link:r.id});
+          } else if(daysLeft < 0){
+            a.push({id:r.id||'perm-exp-'+Math.random(), type:'alert', icon:ICONS.lock,
+              text:`Permis expiré: ${r.titre||r.type||'—'}`,
+              meta:`Expiré le ${r.dateFin}`, module:'permits', link:r.id});
+          }
+        }
+      });
+      this._alerts = a;
+      this._updateBadge();
+      this._renderList();
+    },
+
+    _updateBadge(){
+      const badge = document.getElementById('notifBadge');
+      if(!badge) return;
+      const unread = this._alerts.filter(a=>!this._readIds.has(a.id)).length;
+      badge.textContent = unread;
+      badge.classList.toggle('zero', unread === 0);
+      const bell = document.getElementById('notifBellBtn');
+      if(bell) bell.querySelector('svg').outerHTML = unread > 0 ? ICONS.bellRing : ICONS.bell;
+    },
+
+    _renderList(){
+      const list = document.getElementById('notifList');
+      if(!list) return;
+      if(this._alerts.length === 0){
+        list.innerHTML = '<div class="notif-empty">✅ Aucune notification active</div>';
+        return;
+      }
+      const grouped = {alert:[], warning:[], info:[], success:[]};
+      this._alerts.forEach(a=>{
+        const unread = !this._readIds.has(a.id);
+        if(grouped[a.type]) grouped[a.type].push({...a, unread});
+      });
+      let html = '';
+      const sections = [
+        {key:'alert', label:'Critiques', icon:ICONS.danger},
+        {key:'warning', label:'Avertissements', icon:ICONS.warn},
+        {key:'info', label:'Informations', icon:ICONS.eye}
+      ];
+      sections.forEach(s=>{
+        const items = grouped[s.key];
+        if(items.length === 0) return;
+        html += `<div class="notif-section">${s.label} (${items.length})</div>`;
+        items.forEach(n=>{
+          html += `<div class="notif-item${n.unread?' unread':''}" data-notif-id="${n.id}" data-notif-module="${n.module||''}" data-notif-link="${n.link||''}">
+            <div class="notif-icon ${n.type}">${n.icon}</div>
+            <div class="notif-body">
+              <div class="notif-text">${esc(n.text)}</div>
+              <div class="notif-meta">${esc(n.meta)}</div>
+            </div>
+          </div>`;
+        });
+      });
+      list.innerHTML = html;
+      list.querySelectorAll('.notif-item').forEach(el=>{
+        el.onclick = ()=>{
+          const nid = el.dataset.notifId;
+          const mod = el.dataset.notifModule;
+          this._readIds.add(nid);
+          localStorage.setItem('geem_notif_read', JSON.stringify([...this._readIds].slice(-200)));
+          this._updateBadge();
+          el.classList.remove('unread');
+          if(mod && typeof renderContent === 'function'){
+            document.getElementById('notifPanel').classList.remove('open');
+            window.currentRoute = mod;
+            renderContent();
+          }
+        };
+      });
+    },
+
+    markAllRead(){
+      this._alerts.forEach(a=>this._readIds.add(a.id));
+      localStorage.setItem('geem_notif_read', JSON.stringify([...this._readIds].slice(-200)));
+      this._updateBadge();
+      this._renderList();
+    },
+
+    init(){
+      this.scan();
+      // Bind bell click
+      const bell = document.getElementById('notifBellBtn');
+      const panel = document.getElementById('notifPanel');
+      const clearBtn = document.getElementById('notifClearBtn');
+      if(bell && panel){
+        bell.onclick = (e)=>{
+          e.stopPropagation();
+          panel.classList.toggle('open');
+        };
+        document.addEventListener('click', (e)=>{
+          if(!panel.contains(e.target) && !bell.contains(e.target)){
+            panel.classList.remove('open');
+          }
+        });
+      }
+      if(clearBtn) clearBtn.onclick = ()=> this.markAllRead();
+      // Auto-scan every 30s
+      setInterval(()=> this.scan(), 30000);
+      // Listen to data changes
+      ['anomalies','interventions','workOrders','articles','alarms','dangers','turbineMaintenance','isoIncidents','permits'].forEach(k=>{
+        GEEM_Events.on(k+':changed', ()=> this.scan());
+      });
+    }
+  };
+  window.GEEM_Notifications = GEEM_Notifications;
+
+  /* =========================================================================
+     2. CASCADE DELETES — find all linked records before deleting
+  ========================================================================= */
+  const GEEM_Cascade = {
+    graph: {
+      substations: ['equipment','anomalies','interventions','workOrders','visites','dangers'],
+      equipment: ['anomalies','interventions','workOrders','visites'],
+      turbines: ['turbineMaintenance','turbineIntervention','turbineCorrective','alarms','performances'],
+      anomaly: ['interventions','workOrders'],
+      intervention: ['workOrders'],
+    },
+    findRefs(sourceKey, sourceId){
+      const refs = {};
+      const targets = this.graph[sourceKey] || [];
+      targets.forEach(tk=>{
+        const items = (DB[tk]||[]).filter(r=>{
+          return r[sourceKey] === sourceId || r[sourceKey+'_id'] === sourceId || r.equipement_id === sourceId || r.turbine_id === sourceId || r.poste_id === sourceId;
+        });
+        if(items.length > 0) refs[tk] = items;
+      });
+      return refs;
+    },
+    async cascadeDelete(sourceKey, sourceIds, mode='reassign'){
+      // mode: 'cascade' = delete all linked, 'reassign' = unlink (set FK to null)
+      let count = 0;
+      for(const sid of sourceIds){
+        const refs = this.findRefs(sourceKey, sid);
+        for(const [tk, items] of Object.entries(refs)){
+          for(const item of items){
+            if(mode === 'cascade'){
+              const idx = (DB[tk]||[]).findIndex(r=>r.id===item.id);
+              if(idx >= 0){ DB[tk].splice(idx,1); count++; }
+            } else {
+              // Reassign: clear the foreign key
+              ['poste','equipement','turbine','anomalie','intervention'].forEach(fk=>{
+                if(item[fk+'_id'] || item[fk] === sid) item[fk] = '';
+              });
+            }
+          }
+          if(mode !== 'cascade') await saveKey(tk);
+        }
+      }
+      return count;
+    }
+  };
+  window.GEEM_Cascade = GEEM_Cascade;
+
+  /* =========================================================================
+     3. FK VALIDATION — enforce referential integrity in forms
+  ========================================================================= */
+  const GEEM_FK = {
+    rules: {
+      anomalie: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
+      intervention: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
+      workOrder: { required: ['poste'], validRefs: { poste: 'substations', equipement: 'equipment' }},
+      turbineMaintenance: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
+      turbineIntervention: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
+      turbineCorrective: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
+      visite: { required: ['poste'], validRefs: { poste: 'substations' }},
+      danger: { required: ['poste'], validRefs: { poste: 'substations' }},
+      alarm: { required: ['equipement'], validRefs: { equipement: 'equipment' }},
+      performance: { required: ['turbine'], validRefs: { turbine: 'turbines' }},
+    },
+    validate(moduleKey, data){
+      const rule = this.rules[moduleKey];
+      if(!rule) return {ok:true};
+      const errors = [];
+      for(const fk of (rule.required||[])){
+        const val = data[fk] || data[fk+'_id'] || '';
+        if(!val || String(val).trim() === '') errors.push(`Le champ "${fk}" est obligatoire`);
+      }
+      for(const [fk, refKey] of Object.entries(rule.validRefs||{})){
+        const val = data[fk] || data[fk+'_id'] || '';
+        if(val && String(val).trim() !== ''){
+          const exists = (DB[refKey]||[]).some(r=> r.id === val || r.nom === val || r.reference === val);
+          if(!exists) errors.push(`"${val}" n'existe pas dans ${refKey}`);
+        }
+      }
+      return errors.length > 0 ? {ok:false, errors} : {ok:true};
+    },
+    showErrors(errors){
+      if(errors && errors.length > 0){
+        toast('❌ ' + errors.join(' · '), true);
+        return false;
+      }
+      return true;
+    }
+  };
+  window.GEEM_FK = GEEM_FK;
+
+  /* =========================================================================
+     4. INTERCONNECTIONS — cross-module data enrichment
+  ========================================================================= */
+  const GEEM_Interconnect = {
+    getLinkedWorkOrders(interventionId){
+      return (DB.workOrders||[]).filter(wo=>wo.intervention_id === interventionId || wo.intervention === interventionId);
+    },
+    getLinkedCAPA(workOrderId){
+      return (DB.isoActions||[]).filter(a=>a.workOrder_id === workOrderId || a.workOrder === workOrderId);
+    },
+    getTurbineMaintenances(turbineId){
+      return (DB.turbineMaintenance||[]).filter(m=>m.turbine_id === turbineId || m.turbine === turbineId);
+    },
+    getOilAnalyses(equipement, poste){
+      return (DB.oilAnalysis||[]).filter(o=>o.equipement === equipement && (!poste || o.poste === poste));
+    },
+    getLinkedVisites(poste){
+      return (DB.visites||[]).filter(v=>v.poste === poste);
+    },
+    getLinkedAnomalies(equipement, poste){
+      return (DB.anomalies||[]).filter(a=>(equipement && a.equipement === equipement) || (poste && a.poste === poste));
+    },
+    getMaintenancePlanifiee(turbineId, period){
+      const now = new Date();
+      return (DB.turbineMaintenance||[]).filter(m=>{
+        if(m.turbine_id !== turbineId && m.turbine !== turbineId) return false;
+        if(period === 'month') return m.datePrevue && m.datePrevue.slice(0,7) === now.toISOString().slice(0,7);
+        if(period === 'quarter'){
+          const q = Math.floor(now.getMonth()/3);
+          const mq = Math.floor(new Date(m.datePrevue).getMonth()/3);
+          return m.datePrevue && m.datePrevue.slice(0,4) === now.toISOString().slice(0,4) && mq === q;
+        }
+        return true;
+      });
+    },
+    enrichWithLinks(record, moduleKey){
+      const linked = {};
+      if(moduleKey === 'interventions'){
+        linked.workOrders = this.getLinkedWorkOrders(record.id);
+        linked.anomalie = record.anomalie ? (DB.anomalies||[]).find(a=>a.id===record.anomalie) : null;
+      }
+      if(moduleKey === 'substations'){
+        linked.equipment = (DB.equipment||[]).filter(e=>e.poste_id === record.id || e.poste === record.nom);
+        linked.anomalies = this.getLinkedAnomalies(null, record.nom);
+        linked.visites = this.getLinkedVisites(record.nom);
+      }
+      if(moduleKey === 'turbineMaintenance'){
+        linked.turbine = (DB.turbines||[]).find(t=>t.id===record.turbine_id || t.id===record.turbine);
+        linked.corrective = (DB.turbineCorrective||[]).filter(c=>c.turbine_id === record.turbine_id);
+      }
+      if(moduleKey === 'workOrders'){
+        linked.capa = this.getLinkedCAPA(record.id);
+        linked.intervention = record.intervention_id ? (DB.interventions||[]).find(i=>i.id===record.intervention_id) : null;
+      }
+      record._linked = linked;
+      return record;
+    }
+  };
+  window.GEEM_Interconnect = GEEM_Interconnect;
+
+  /* =========================================================================
+     5. PERFORMANCE — Web Worker for AI + lazy-load
+  ========================================================================= */
+  const GEEM_Perf = {
+    _aiWorker: null,
+    _moduleLoadState: {},
+
+    initLazyLoad(){
+      // Defer non-critical modules until after first paint
+      if('requestIdleCallback' in window){
+        requestIdleCallback(()=>{ this._preloadHeavyModules(); });
+      } else {
+        setTimeout(()=>{ this._preloadHeavyModules(); }, 2000);
+      }
+    },
+    _preloadHeavyModules(){
+      ['turbineMaintenance','turbineIntervention','turbineCorrective','networkMaintenance'].forEach(mk=>{
+        if(!this._moduleLoadState[mk]){
+          this._moduleLoadState[mk] = 'loaded';
+        }
+      });
+    },
+    initAIWorker(){
+      try {
+        const blob = new Blob([`
+          self.onmessage = function(e){
+            const {type, data} = e.data;
+            if(type === 'analyze'){
+              // Compute simple analytics without blocking UI
+              const result = {
+                anomalies: { total: data.anomalies?.length || 0, open: (data.anomalies||[]).filter(a=>a.statut!=='Clôturée').length },
+                interventions: { total: data.interventions?.length || 0, overdue: (data.interventions||[]).filter(i=>i.datePrevue && i.datePrevenue < new Date().toISOString().slice(0,10)).length },
+                stock: { articles: data.articles?.length || 0, alert: (data.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0)).length }
+              };
+              self.postMessage({type:'analysisResult', data:result});
+            }
+          };
+        `], {type:'application/javascript'});
+        this._aiWorker = new Worker(URL.createObjectURL(blob));
+        this._aiWorker.onmessage = (e)=>{
+          if(e.data.type === 'analysisResult'){
+            window.__aiAnalysisResult = e.data.data;
+          }
+        };
+      } catch(err){
+        // Worker not supported, fail silently
+        this._aiWorker = null;
+      }
+    },
+    runAnalysis(){
+      if(this._aiWorker){
+        this._aiWorker.postMessage({type:'analyze', data:{
+          anomalies: DB.anomalies,
+          interventions: DB.interventions,
+          articles: DB.articles,
+          workOrders: DB.workOrders,
+          turbines: DB.turbines
+        }});
+      }
+    },
+    getMemoryUsage(){
+      try {
+        const used = new Blob([JSON.stringify(DB)]).size;
+        return { used: Math.round(used/1024), unit: 'KB' };
+      } catch(e){ return {used:'?'}; }
+    },
+    optimizeDOM(){
+      // Virtualize long lists when > 50 items
+      const lists = document.querySelectorAll('.table-container tbody');
+      lists.forEach(tbody=>{
+        const rows = tbody.querySelectorAll('tr');
+        if(rows.length > 50){
+          rows.forEach((r,i)=>{ if(i > 40) r.style.contentVisibility = 'auto'; });
+        }
+      });
+    }
+  };
+  window.GEEM_Perf = GEEM_Perf;
+
+  /* --- Init on app start --- */
+  setTimeout(()=>{
+    GEEM_Perf.initLazyLoad();
+    GEEM_Perf.initAIWorker();
+    GEEM_Perf.runAnalysis();
+    GEEM_Perf.optimizeDOM();
+    // Notifications are bound in renderTopbar() + scanned here
+    GEEM_Notifications.scan();
+    // Auto-scan every 30s + on data changes (single source, no duplicate)
+    if(!window.__notifScanInterval){
+      window.__notifScanInterval = setInterval(()=> GEEM_Notifications.scan(), 30000);
+    }
+    ['anomalies','interventions','workOrders','articles','alarms','dangers','turbineMaintenance','isoIncidents','permits'].forEach(k=>{
+      GEEM_Events.on(k+':changed', ()=> GEEM_Notifications.scan());
+    });
+  }, 1000);
+  const enterBtn=document.querySelector('.sp-enter');
+  if(enterBtn) enterBtn.onclick=showApp;
+  const sp=document.getElementById('splashScreen');
+  if(!sp || !enterBtn) showApp();
+  else {
+    function counter(id,target,sfx){
+      let cur=0;const step=target/125;const el=document.getElementById(id);if(!el)return;
+      setTimeout(()=>{const iv=setInterval(()=>{cur+=step;if(cur>=target){cur=target;clearInterval(iv);}el.textContent=Math.floor(cur)+sfx;},16);},1500);
+    }
+    counter('spStat1',DB.turbines.length||96);
+    counter('spStat2',DB.anomalies.length);
+    counter('spStat3',DB.visites.length);
+    counter('spStat4',Math.round(DB.interventions.filter(i=>i.statut==='Terminée').length/Math.max(DB.interventions.length,1)*100),'%');
+  }
+/* =========================================================================
+   API REST LOCALE — Intégration avec systèmes externes
+   Endpoints simulés en mémoire, accessibles via GEEM_API.*
+   Compatible avec les requêtes fetch pour intégration SCADA/EMS/GMAO
+========================================================================== */
+const GEEM_API = {
+  version: '2.0',
+  _corsHeaders(){ return {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization','Content-Type':'application/json'}; },
+  _auth(req){ const auth=req.headers?.Authorization||req.headers?.authorization||''; const token=auth.replace('Bearer ',''); const users=DB.security?.users||[]; return users.find(u=>u.id===token||u.username===token)||null; },
+  _hasPerm(user,route){ if(!user) return false; const role=ROLES[user.role]; if(!role) return false; if(role.permissions.includes('*')) return true; return role.permissions.includes(route); },
+  async handleRequest(method,path,body,headers){
+    try{
+      const segments=path.replace(/^\/api\//,'').split('/').filter(Boolean);
+      const endpoint=segments[0]; const id=segments[1];
+      if(method==='OPTIONS') return {status:200,headers:this._corsHeaders(),body:{}};
+      const user=this._auth({headers});
+      if(!user&&endpoint!=='health'&&endpoint!=='auth') return {status:401,body:{error:'Non autorisé — token requis'}};
+      switch(endpoint){
+        case 'health': return {status:200,body:{status:'ok',version:this.version,timestamp:new Date().toISOString(),db_keys:Object.keys(DB).length}};
+        case 'auth':
+          if(method==='POST'){const r=await loginWithCredentials(body?.username,body?.password||'');return {status:r.success?200:401,body:r};}
+          return {status:200,body:{user:{id:user.id,username:user.username,role:user.role},permissions:ROLES[user.role]?.permissions||[]}};
+        case 'logout': if(method==='POST'){await logout();return {status:200,body:{success:true}};} break;
+        case 'users':
+          if(!this._hasPerm(user,'settings')) return {status:403,body:{error:'Accès refusé'}};
+          if(method==='GET') return {status:200,body:(DB.security?.users||[]).map(u=>({id:u.id,username:u.username,role:u.role,active:u.active}))};
+          if(method==='POST'){const nu={id:uid(),username:body.username,password:body.password?await simpleHash(body.password):'',role:body.role||'Viewer',active:true};if(!DB.security.users)DB.security.users=[];DB.security.users.push(nu);await saveKey('security');return {status:201,body:{id:nu.id,username:nu.username,role:nu.role}};} break;
+        case 'turbines':
+          if(method==='GET') return {status:200,body:DB.turbines||[]};
+          if(method==='POST'&&this._hasPerm(user,'windFarm')){const t=Object.assign({id:uid()},body);if(!DB.turbines)DB.turbines=[];DB.turbines.push(t);await saveKey('turbines');return {status:201,body:t};}
+          if(method==='PUT'&&id&&this._hasPerm(user,'windFarm')){const idx=(DB.turbines||[]).findIndex(t=>t.id===id);if(idx>=0){Object.assign(DB.turbines[idx],body);await saveKey('turbines');return {status:200,body:DB.turbines[idx]};}return {status:404,body:{error:'Non trouvée'}};}
+          if(method==='DELETE'&&id&&this._hasPerm(user,'windFarm')){DB.turbines=(DB.turbines||[]).filter(t=>t.id!==id);await saveKey('turbines');return {status:200,body:{success:true}};} break;
+        case 'substations':
+          if(method==='GET') return {status:200,body:DB.substations||[]};
+          if(method==='POST'&&this._hasPerm(user,'substations')){const s=Object.assign({id:uid()},body);if(!DB.substations)DB.substations=[];DB.substations.push(s);await saveKey('substations');return {status:201,body:s};}
+          if(method==='PUT'&&id&&this._hasPerm(user,'substations')){const idx=(DB.substations||[]).findIndex(s=>s.id===id);if(idx>=0){Object.assign(DB.substations[idx],body);await saveKey('substations');return {status:200,body:DB.substations[idx]};}return {status:404,body:{error:'Non trouvé'}};} break;
+        case 'equipment':
+          if(method==='GET') return {status:200,body:DB.equipment||[]};
+          if(method==='POST'&&this._hasPerm(user,'substations')){const e=Object.assign({id:uid()},body);if(!DB.equipment)DB.equipment=[];DB.equipment.push(e);await saveKey('equipment');return {status:201,body:e};}
+          if(method==='PUT'&&id&&this._hasPerm(user,'substations')){const idx=(DB.equipment||[]).findIndex(e=>e.id===id);if(idx>=0){Object.assign(DB.equipment[idx],body);await saveKey('equipment');return {status:200,body:DB.equipment[idx]};}return {status:404,body:{error:'Non trouvé'}};}
+          if(method==='DELETE'&&id&&this._hasPerm(user,'substations')){DB.equipment=(DB.equipment||[]).filter(e=>e.id!==id);await saveKey('equipment');return {status:200,body:{success:true}};} break;
+        case 'scada':
+          if(method==='GET') return {status:200,body:{points:DB.scadaPoints||[],alarms:DB.alarms||[]}};
+          if(method==='POST'){if(body?.type==='alarm'){const a=Object.assign({id:uid(),acknowledged:false,date:new Date().toISOString().slice(0,19).replace('T',' ')},body);if(!DB.alarms)DB.alarms=[];DB.alarms.push(a);await saveKey('alarms');return {status:201,body:a};}if(body?.type==='point'){const p=Object.assign({id:uid()},body);if(!DB.scadaPoints)DB.scadaPoints=[];DB.scadaPoints.push(p);await saveKey('scadaPoints');return {status:201,body:p};}}
+          if(method==='PUT'&&id){const alarm=(DB.alarms||[]).find(a=>a.id===id);if(alarm){Object.assign(alarm,body);await saveKey('alarms');return {status:200,body:alarm};}return {status:404,body:{error:'Non trouvée'}};} break;
+        case 'performances':
+          if(method==='GET') return {status:200,body:DB.performances||[]};
+          if(method==='POST'&&this._hasPerm(user,'performance')){const p=Object.assign({id:uid()},body);if(!DB.performances)DB.performances=[];DB.performances.push(p);await saveKey('performances');return {status:201,body:p};} break;
+        case 'interventions':case 'anomalies':case 'visites':case 'dangers':case 'workOrders':case 'permits':
+          if(method==='GET') return {status:200,body:DB[endpoint]||[]};
+          if(method==='POST'&&canEdit()){const r=Object.assign({id:uid(),createdAt:new Date().toISOString()},body);if(!DB[endpoint])DB[endpoint]=[];DB[endpoint].push(r);await saveKey(endpoint);return {status:201,body:r};}
+          if(method==='PUT'&&id&&canEdit()){const idx=(DB[endpoint]||[]).findIndex(r=>r.id===id);if(idx>=0){Object.assign(DB[endpoint][idx],body);await saveKey(endpoint);return {status:200,body:DB[endpoint][idx]};}return {status:404,body:{error:'Non trouvé'}};}
+          if(method==='DELETE'&&id&&canDelete()){DB[endpoint]=(DB[endpoint]||[]).filter(r=>r.id!==id);await saveKey(endpoint);return {status:200,body:{success:true}};} break;
+        case 'teams':
+          if(method==='GET') return {status:200,body:DB.teams||[]};
+          if(method==='POST'&&canEdit()){const t=Object.assign({id:uid()},body);if(!DB.teams)DB.teams=[];DB.teams.push(t);await saveKey('teams');return {status:201,body:t};} break;
+        case 'stock':
+          if(method==='GET') return {status:200,body:{articles:DB.articles||[],mouvements:DB.mouvements||[]}};
+          if(method==='POST'&&canEdit()){if(body?.type==='article'){const a=Object.assign({id:uid()},body);DB.articles.push(a);await saveKey('articles');return {status:201,body:a};}if(body?.type==='mouvement'){const m=Object.assign({id:uid()},body);DB.mouvements.push(m);await saveKey('mouvements');return {status:201,body:m};}} break;
+        case 'dashboard':
+          if(method==='GET') return {status:200,body:{turbines_count:(DB.turbines||[]).length,equipment_count:(DB.equipment||[]).length,interventions_count:(DB.interventions||[]).length,anomalies_open:(DB.anomalies||[]).filter(a=>a.statut!=='Clôturée').length,alarms_active:(DB.alarms||[]).filter(a=>!a.acknowledged).length,stock_alerts:(DB.articles||[]).filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0)).length,permits_active:(DB.permits||[]).filter(p=>p.statut==='Actif').length}}; break;
+        case 'export':
+          if(method==='GET'&&this._hasPerm(user,'settings')){const data={};Object.keys(DB).forEach(k=>{data[k]=DB[k];});return {status:200,headers:{...this._corsHeaders(),'Content-Disposition':'attachment; filename="GEEM_'+todayISO()+'.json"'},body:data};}
+          return {status:403,body:{error:'Accès refusé'}};
+        default: return {status:404,body:{error:'Endpoint inconnu: '+endpoint,available:['health','auth','users','turbines','substations','equipment','scada','performances','interventions','anomalies','visites','dangers','workOrders','permits','teams','stock','dashboard','export']}};
+      }
+    }catch(e){return {status:500,body:{error:'Erreur serveur',message:e.message}};}
+    return {status:400,body:{error:'Requête invalide'}};
+  },
+  get(path,headers){return this.handleRequest('GET',path,null,headers);},
+  post(path,body,headers){return this.handleRequest('POST',path,body,headers);},
+  put(path,body,headers){return this.handleRequest('PUT',path,body,headers);},
+  delete(path,headers){return this.handleRequest('DELETE',path,null,headers);},
+};
+window.GEEM_API = GEEM_API;
 
 window.GEEM_API = GEEM_API;
 })();
