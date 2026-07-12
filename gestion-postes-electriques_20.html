@@ -5807,12 +5807,12 @@ function quickPrint(title, fields, record){
 ========================================================================== */
 const ROLES = {
   'Admin':              { label:'Administrateur', permissions:['*'], color:'var(--accent-red)' },
-  'ResponsableMaint':   { label:'Responsable Maintenance', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','teams','dangers','permits','isoAudits'], color:'var(--accent-purple)' },
-  'Operateur':          { label:'Opérateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor'], color:'var(--brand-blue)' },
-  'HSE':                { label:'Responsable HSE', permissions:['dashboard','hse','dangers','interventions','visites','workOrders','teams','documents','pdfEditor','planning','isoAudits','isoIncidents','permits'], color:'var(--accent-amber)' },
-  'Technicien':         { label:'Technicien', permissions:['dashboard','windFarm','substations','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents'], color:'var(--brand-green)' },
-  'Magasinier':         { label:'Magasinier', permissions:['dashboard','stock'], color:'var(--accent-teal)' },
-  'Viewer':             { label:'Observateur', permissions:['dashboard','windFarm','substations','scada','performance','planning'], color:'var(--text-muted)' },
+  'ResponsableMaint':   { label:'Responsable Maintenance', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','teams','dangers','permits','isoAudits','ai','integrations','live','vision','reports','exec'], color:'var(--accent-purple)' },
+  'Operateur':          { label:'Opérateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','ai','live','reports'], color:'var(--brand-blue)' },
+  'HSE':                { label:'Responsable HSE', permissions:['dashboard','hse','dangers','interventions','visites','workOrders','teams','documents','pdfEditor','planning','isoAudits','isoIncidents','permits','ai','reports'], color:'var(--accent-amber)' },
+  'Technicien':         { label:'Technicien', permissions:['dashboard','windFarm','substations','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','ai','vision'], color:'var(--brand-green)' },
+  'Magasinier':         { label:'Magasinier', permissions:['dashboard','stock','ai'], color:'var(--accent-teal)' },
+  'Viewer':             { label:'Observateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','ai'], color:'var(--text-muted)' },
 };
 
 function getCurrentUser(){
@@ -13286,7 +13286,7 @@ window.GEEM_API = GEEM_API;
    GEEM_AI — Assistant Maintenance IA intégré
    Moteur de diagnostic, suggestions prédictives, chat contextuel
 ========================================================================== */
-const GEEM_AI = {
+const GEEM_AI_Chat = {
   _history: [],
   _context: null,
 
@@ -13498,7 +13498,7 @@ const GEEM_AI = {
 };
 
 function renderAIChat(el){
-  const ctx = GEEM_AI._buildContext();
+  const ctx = GEEM_AI_Chat._buildContext();
   el.innerHTML = `
     <div class="ai-chat">
       <div style="padding:12px 16px;background:var(--bg-panel);border-bottom:1px solid var(--border-line);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:10px;">
@@ -13509,8 +13509,8 @@ function renderAIChat(el){
         </div>
       </div>
       <div class="ai-messages" id="aiMessages">
-        ${GEEM_AI._renderMsg(`Bonjour ! Je suis votre assistant maintenance IA pour le parc éolien Aftissat.\n\nJ'ai accès à **${ctx.turbinesTotal} turbines**, **${ctx.anomaliesOuvertes} anomalie(s)** ouverte(s), et **${ctx.stockEnAlerte} article(s) en alerte stock**.\n\nComment puis-je vous aider ?`, false)}
-        ${GEEM_AI._renderActions(['État du parc','Diagnostic rapide','Stock en alerte','KPI maintenance','Aide'])}
+        ${GEEM_AI_Chat._renderMsg(`Bonjour ! Je suis votre assistant maintenance IA pour le parc éolien Aftissat.\n\nJ'ai accès à **${ctx.turbinesTotal} turbines**, **${ctx.anomaliesOuvertes} anomalie(s)** ouverte(s), et **${ctx.stockEnAlerte} article(s) en alerte stock**.\n\nComment puis-je vous aider ?`, false)}
+        ${GEEM_AI_Chat._renderActions(['État du parc','Diagnostic rapide','Stock en alerte','KPI maintenance','Aide'])}
       </div>
       <div class="ai-input-wrap">
         <input type="text" class="ai-input" id="aiInput" placeholder="Tapez votre question... (ex: roulement vibration, KPI, stock)" autocomplete="off">
@@ -13523,19 +13523,19 @@ function renderAIChat(el){
     const q = input.value.trim();
     if(!q) return;
     const msgs = document.getElementById('aiMessages');
-    msgs.insertAdjacentHTML('beforeend', GEEM_AI._renderMsg(q, true));
+    msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(q, true));
     input.value = '';
-    GEEM_AI._scrollToBottom();
-    msgs.insertAdjacentHTML('beforeend', GEEM_AI._renderTyping());
-    GEEM_AI._scrollToBottom();
+    GEEM_AI_Chat._scrollToBottom();
+    msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderTyping());
+    GEEM_AI_Chat._scrollToBottom();
     setTimeout(()=>{
       const typing = document.getElementById('aiTyping');
       if(typing) typing.remove();
-      const resp = GEEM_AI._generateResponse(q);
-      msgs.insertAdjacentHTML('beforeend', GEEM_AI._renderMsg(resp.text, false));
-      if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI._renderActions(resp.actions));
-      GEEM_AI._scrollToBottom();
-      GEEM_AI._history.push({role:'user',content:q},{role:'bot',content:resp.text});
+      const resp = GEEM_AI_Chat._generateResponse(q);
+      msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(resp.text, false));
+      if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderActions(resp.actions));
+      GEEM_AI_Chat._scrollToBottom();
+      GEEM_AI_Chat._history.push({role:'user',content:q},{role:'bot',content:resp.text});
     }, 600 + Math.random()*800);
   }
   send.onclick = sendMsg;
@@ -13652,7 +13652,7 @@ const GEEM_Live = {
 
 function renderLive(el){
   GEEM_Live._init();
-  const ctx = GEEM_AI._buildContext();
+  const ctx = GEEM_AI_Chat._buildContext();
   const turbines = DB.turbines||[];
   const alarms = (DB.alarms||[]).filter(a=>!a.acknowledged);
   el.innerHTML = `
@@ -13895,7 +13895,7 @@ const GEEM_Reports = {
         doc.setFontSize(10);
         doc.text('Parc Éolien Aftissat — '+now, 14, 30);
         y = 45; doc.setTextColor(0,0,0);
-        var ctx = GEEM_AI._buildContext();
+        var ctx = GEEM_AI_Chat._buildContext();
         switch(templateId){
           case 'monthly':
             y = GEEM_Reports._addSection(doc, y, '1. Synthèse Générale');
@@ -14025,7 +14025,7 @@ function renderReports(el){
    GEEM_Exec — Tableau de bord exécutif avec KPI avancés
 ========================================================================== */
 function renderExec(el){
-  var ctx = GEEM_AI._buildContext();
+  var ctx = GEEM_AI_Chat._buildContext();
   var articles = DB.articles||[];
   var totalStock = articles.reduce(function(s,a){return s+Number(a.quantite||0)*Number(a.prixUnitaire||0);},0);
   var months = ['Jan','Fév','Mar','Avr','Mai','Jun'];
