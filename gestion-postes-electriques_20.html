@@ -13215,6 +13215,8 @@ const GEEM_Reports = {
     toast('Génération du "'+tpl.title+'"...');
     setTimeout(function(){
       try{
+        const { jsPDF } = window.jspdf;
+        if(!jsPDF){toast('❌ jsPDF non chargé. Vérifiez votre connexion.',true);return;}
         var doc = new jsPDF();
         var pageW = doc.internal.pageSize.getWidth();
         var y = 20;
