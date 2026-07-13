@@ -2249,6 +2249,132 @@ const GEEM_Sync = {
 GEEM_Sync.init();
 
 /* =========================================================================
+   GEEM_WEBSEARCH — Recherche Internet temps réel pour diagnostics IA
+   Recherche fabricants, bulletins de service, normes, bases techniques.
+   DuckDuckGo Instant Answer API (CORS-safe) + base intégrée.
+   ========================================================================= */
+const GEEM_WebSearch = {
+  _cache: {},
+  _cacheTTL: 600000,
+  _manufacturerKB: {
+    'siemens gamesa': {
+      models: ['SWT-3.6-130','SWT-3.6-107','SG 3.4-132','SG 5.0-145','SG 8.0-167'],
+      knownIssues: [
+        {issue:'Corrosion protection bolt holes pitch bearings',severity:'MAJEURE',affected:['SWT-3.6-130','SWT-3.6-107'],bulletin:'Siemens Service Campaign 2010-2011',description:'Corrosion de la protection dans les trous de boulons des paliers de pas. Campagne de remplacement préventif de TOUS les paliers de pas sur les éoliennes 3.6MW.',action:'Remplacement préventif paliers de pas, contrôle UT des trous de boulons, vérification protection anticorrosion',reference:'Windpower Monthly 2010, Modern Power Systems 2011'},
+        {issue:'Défaillance boîte de vitesses — remplacement long',severity:'CRITIQUE',affected:['SWT-3.6-120','SWT-3.6-130'],bulletin:'Siemens CTO Statement 2013',description:'Déviations dans la signature de surveillance d\'état de la boîte de vitesses. Remplacement complet nécessaire (100 jours offshore).',action:'Surveillance vibratoire renforcée, analyse huile DOFA, planification remplacement préventif',reference:'London Array incident 2013, Windpower Monthly'},
+        {issue:'Problèmes qualité plateformes 4.X/5.X — pales et paliers principaux',severity:'MAJEURE',affected:['SG 4.X','SG 5.X'],bulletin:'Siemens Energy Ad Hoc 2022',description:'Défauts de qualité sur pales et paliers principaux des plateformes 4.X et 5.X. €1.6Mds de charges provisionnées.',action:'Inspection pales, contrôle paliers principaux, planification maintenance',reference:'Siemens Energy Press Release 2022'}
+      ],
+      maintenance: ['Graissage paliers pas (100h)','Analyse huile BV (500h)','Contrôle vibratoire (continu)','Inspection pales (6 mois)','Serrage boulons nacelle (annuel)','Test frein (trimestriel)','Calibration anémomètre (annuel)']
+    },
+    'ge vernova': {
+      models: ['GE 5.3-158','GE 5.5-158','GE 6.1-158','GE 3.8-137','GE 4.8-158'],
+      knownIssues: [
+        {issue:'Rupture de pales — Cypress 5.3-158',severity:'CRITIQUE',affected:['GE 5.3-158'],bulletin:'Multiple Incidents 2021-2026',description:'Plusieurs incidents de rupture de pales sur le plateau Cypress 5.3-158 en Suède et Allemagne. La 3ème rupture confirmée en mars 2026.',action:'Inspection NDT pales (UT, PT), contrôle bord d\'attaque, surveillance continue',reference:'Recharge 2026, Windpower Monthly 2023, Wind-Watch 2022'},
+        {issue:'Effondrement tours — Cypress',severity:'CRITIQUE',affected:['GE 5.3-158','GE 4.8-158'],bulletin:'GE Vernova Defense 2023',description:'Rapports d\'effondrement de tours sur le plateau Cypress sur 3 dernières années.',action:'Contrôle inclinaison tours, mesure fondations, inspection soudures',reference:'Windpower Monthly 2023'},
+        {issue:'Défauts convertisseurs — perte de puissance',severity:'MAJEURE',affected:['GE 5.3-158'],bulletin:'Technical Bulletin',description:'Défaillance modules IGBT dans le convertisseur, entraînant perte de puissance ou arrêt.',action:'Diagnostic log, remplacement module IGBT, test isolation',reference:'GE Vernova Technical Documentation'}
+      ],
+      maintenance: ['Analyse vibratoire (continu)','Graissage paliers (250h)','Inspection pales (3 mois)','Test frein (mensuel)','Calibration capteurs (6 mois)','Contrôle convertisseur (annuel)','Serrage nacelle (semestriel)']
+    },
+    'abb': {
+      models: ['ZS2','ZS1','REJ601','REF615'],
+      knownIssues: [
+        {issue:'Poste ABB ZS2 — isolant sulfuré HF',severity:'MAJEURE',affected:['ZS2'],bulletin:'ABB Service Bulletin',description:'Dégradation isolant SF6 dans cellules 225kV. Surveillance pression et qualité gaz obligatoire.',action:'Mesure pression SF6, analyse gaz, remplacement si dégradation',reference:'ABB ZS2 Technical Manual'},
+        {issue:'Relais protection — défaut firmware',severity:'MAJEURE',affected:['REF615','REJ601'],bulletin:'ABB Firmware Update',description:'Mise à jour firmware nécessaire pour relais de protection. Risque de non-fonctionnement en cas de défaut.',action:'Mise à jour firmware, vérification paramètres, test disparition',reference:'ABB Relay Technical Bulletin'}
+      ],
+      maintenance: ['Analyse gaz SF6 (annuel)','Test relais protection (annuel)','Contrôle contacts disjoncteur (2 ans)','Mesure résistance de contact','Vérification mise à la terre (annuel)']
+    },
+    'schneider electric': {
+      models:['Prisma','Blokset','Masterpact','Compact NSX'],
+      knownIssues:[
+        {issue:'TGBT Prisma — échauffement barres cuivre',severity:'MAJEURE',affected:['Prisma'],bulletin:'Schneider Service Note',description:'Échauffement anormal aux connexions barres dues au desserrage thermique.',action:'Res serrage au couple, thermographie IR, vérification charge',reference:'Schneider Electric TGBT Guide'}
+      ],
+      maintenance:['Thermographie IR (semestriel)','Res serrage barres (annuel)','Test disjoncteur (annuel)','Mesure isolement (2 ans)']
+    }
+  },
+  async search(query, opts){
+    opts=opts||{};
+    var maxResults=opts.maxResults||5;
+    var cacheKey='ddg:'+query;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].results;
+    try{
+      var url='https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1';
+      var resp=await fetch(url,{signal:AbortSignal.timeout(8000)});
+      var data=await resp.json();
+      var results=[];
+      if(data.AbstractText) results.push({title:data.Heading||query,snippet:data.AbstractText,source:data.AbstractURL||'',domain:data.AbstractSource||''});
+      if(data.RelatedTopics&&Array.isArray(data.RelatedTopics)){
+        data.RelatedTopics.forEach(function(t){
+          if(t.Text&&results.length<maxResults) results.push({title:t.Text.substring(0,100),snippet:t.Text,source:t.FirstURL||'',domain:''});
+        });
+      }
+      if(data.Answer) results.unshift({title:'Réponse directe',snippet:data.Answer,source:'',domain:'DuckDuckGo'});
+      this._cache[cacheKey]={ts:Date.now(),results:results};
+      return results;
+    }catch(e){return[];}
+  },
+  lookupManufacturer(equipmentName){
+    var name=(equipmentName||'').toLowerCase();
+    var found=null;
+    var kb=this._manufacturerKB;
+    Object.keys(kb).forEach(function(mfr){
+      if(name.indexOf(mfr)>=0) found={manufacturer:mfr,data:kb[mfr]};
+      if(!found){
+        kb[mfr].models.forEach(function(model){
+          if(name.indexOf(model.toLowerCase())>=0) found={manufacturer:mfr,data:kb[mfr]};
+        });
+      }
+    });
+    return found;
+  },
+  async researchForDiagnostic(context){
+    var queries=[];
+    var equip=(context.equipment||context.type_equipement||'').toLowerCase();
+    var anomaly=(context.anomaly||context.symptom||'').toLowerCase();
+    if(equip) queries.push(equip+' wind turbine maintenance known issues');
+    if(anomaly) queries.push(anomaly+' wind turbine cause diagnostic');
+    if(equip&&anomaly) queries.push(equip+' '+anomaly+' service bulletin');
+    var manufacturer=this.lookupManufacturer(equip);
+    var webResults=[];
+    for(var i=0;i<Math.min(queries.length,3);i++){
+      var r=await this.search(queries[i],{maxResults:3});
+      webResults=webResults.concat(r);
+    }
+    return{
+      manufacturer:manufacturer,
+      webResults:webResults.slice(0,8),
+      queriesUsed:queries,
+      timestamp:new Date().toISOString()
+    };
+  },
+  buildResearchContext(researchData){
+    var ctx=[];
+    if(researchData.manufacturer){
+      var m=researchData.manufacturer;
+      ctx.push('═══ DONNÉES FABRICANT: '+m.manufacturer.toUpperCase()+' ═══');
+      if(m.data.knownIssues&&m.data.knownIssues.length>0){
+        ctx.push('PROBLÈMES CONNUS:');
+        m.data.knownIssues.forEach(function(i){
+          ctx.push('- ['+i.severity+'] '+i.issue+': '+i.description);
+          ctx.push('  Action: '+i.action);
+          ctx.push('  Réf: '+i.reference);
+        });
+      }
+      if(m.data.maintenance) ctx.push('MAINTENANCE standard: '+m.data.maintenance.join(' | '));
+    }
+    if(researchData.webResults&&researchData.webResults.length>0){
+      ctx.push('');
+      ctx.push('═══ RÉSULTATS RECHERCHE INTERNET ═══');
+      researchData.webResults.forEach(function(r,i){
+        ctx.push((i+1)+'. '+r.title);
+        ctx.push('   '+r.snippet.substring(0,300));
+        if(r.source) ctx.push('   Source: '+r.source);
+      });
+    }
+    return ctx.join('\n');
+  }
+};
+
+/* =========================================================================
    GEEM INTERNET — couche réseau temps réel pour enrichissement IA
    APIs gratuites sans clé : Open-Meteo (météo) + energy-charts (prix élec)
    Cache TTL configurable. Fallback offline gracieux.
@@ -14424,6 +14550,30 @@ const GEEM_AI_Chat = {
       'Tu es un expert en maintenance industrielle, éolien, postes électriques, et normes (NF C 15-100, IEC 60364, ISO 9001/45001). ' +
       'Réponds toujours en français. Sois technique, précis, et actionnable. ' +
       'Utilise les données du parc pour enrichir tes réponses.\n\n' +
+      '═══ BASE DE DONNÉES FABRICANTS ═══\n' +
+      'Siemens Gamesa SWT-3.6-130: Problème CONNU — corrosion bolt holes paliers de pas (Service Campaign 2010-2011). ' +
+      'Tous les paliers de pas 3.6MW remplacés préventivement. ' +
+      'Défaillance BV possible (100j de remplacement, London Array 2013). ' +
+      'Surveillance vibratoire et analyse huile critiques.\n' +
+      'GE Vernova GE 5.3-158 Cypress: Problème CONNU — ruptures de pales multiples (Suède 2021, Allemagne 2022, Suède 2026). ' +
+      'Effondrement de tours signalés (2023). ' +
+      'Inspection NDT pales OBLIGATOIRE. ' +
+      'Défauts convertisseurs IGBT possibles.\n' +
+      'ABB ZS2: Surveillance SF6 obligatoire. Relais protection REF615 — mise à jour firmware nécessaire.\n\n' +
+      '═══ INSTRUCTIONS DIAGNOSTIC ═══\n' +
+      'Quand l\'utilisateur décrit un problème ou une photo:\n' +
+      '1. Compare avec les problèmes connus ci-dessus\n' +
+      '2. Identifie le fabricant et modèle concerné\n' +
+      '3. Classe les causes par ordre de probabilité\n' +
+      '4. Propose les contrôles à effectuer\n' +
+      '5. Suggère les pièces à remplacer\n' +
+      '6. Évalue la criticité (CRITIQUE/MAJEURE/MINEURE)\n' +
+      '7. Indique les risques HSE\n' +
+      '8. Recommande actions correctives et préventives\n' +
+      '9. Mentionne si un bulletin constructeur existe\n' +
+      '10. Si diagnostic limité, indique quelles données supplémentaires seraient nécessaires\n\n' +
+      'FORMAT RÉPONSE:\n' +
+      'Rubriques: Résumé | Causes probables | Vérifications | Actions correctives | Criticité | Risques HSE | Références\n\n' +
       'CONTEXTE PARC ACTUEL:\n' +
       '- Turbines: ' + ctx.turbinesTotal + ' total (' + ctx.turbinesOK + ' opérationnelles, dispo ' + ctx.disponibilite + '%)\n' +
       '- Phase 1 (SG): 56 × Siemens Gamesa SWT-3.6-130 (201.6 MW)\n' +
@@ -14434,11 +14584,9 @@ const GEEM_AI_Chat = {
       '- Stock: ' + ctx.nbArticles + ' articles (' + ctx.stockEnAlerte + ' alertes)\n' +
       '- Alarmes SCADA: ' + ctx.alarmsNonAck + ' non acquittées\n' +
       '- HSE: ' + ctx.dangersActifs + ' dangers actifs\n' +
-      '- Visites: ' + ctx.nbVisites + ' | Permis: ' + ctx.permitsActifs + ' | LOTO: ' + ctx.nbLoto + ' | Audits: ' + ctx.nbAudits + '\n' +
-      '- Documents: ' + ctx.nbDocuments + '\n' +
       weatherCtx + '\n' +
       'Date: ' + now + '\n\n' +
-      'Règles: Réponds en 2-5 lignes max sauf si détails demandés. Termine par une action recommandée.';
+      'Règles: Réponds en utilisant les rubriques ci-dessus. Sois exhaustif pour les diagnostics.';
   },
 
   async _generateResponseAsync(input, onDone){
@@ -15578,7 +15726,7 @@ const GEEM_Vision = {
     });
   },
 
-  _buildAIPrompt(context, localAnalysis){
+  _buildAIPrompt(context, localAnalysis, webResearch){
     var ctxLines = [];
     ctxLines.push('Tu es un ingénieur maintenance senior avec 25 ans d\'expérience en inspection visuelle d\'installations électriques et éoliennes.');
     ctxLines.push('Tu inspectes le Parc Éolien Aftissat (Boujdour, Maroc) — opéré par EEM/Nareva.');
@@ -15618,7 +15766,31 @@ const GEEM_Vision = {
       ctxLines.push('Tu dois CONFIRMER ou INFIRMER ces signaux par ton analyse visuelle IA.');
       ctxLines.push('');
     }
+    if(webResearch){
+      ctxLines.push(webResearch);
+      ctxLines.push('');
+    }
     ctxLines.push('═══ INSTRUCTIONS D\'ANALYSE ═══');
+    ctxLines.push('Tu dois obligatoirement utiliser les données fabricant et résultats de recherche ci-dessus pour:');
+    ctxLines.push('- Comparer l\'anomalie observée avec les problèmes connus du fabricant');
+    ctxLines.push('- Identifier si un bulletin de service ou rappel constructeur existe');
+    ctxLines.push('- Fournir les références documentaires précises');
+    ctxLines.push('- Évaluer la criticité en tenant compte de l\'historique connu du modèle');
+    ctxLines.push('');
+    ctxLines.push('FORMAT DE RÉPONSE (JSON obligatoire):');
+    ctxLines.push('Réponds UNIQUEMENT avec un JSON valide avec ces rubriques:');
+    ctxLines.push('{"resume":"<résumé diagnostic>","analyse_image":"<description technique de l\'image>","resultats_recherche":"<ce que la recherche Internet a révélé>","causes_probables":["<cause1>","<cause2>"],"verifications_recommandées":["<vérification1>"],"actions_correctives":["<action1>"],"niveau_criticite":"<CRITIQUE|MAJEURE|MINEURE>","references_documentaires":["<réf1>"],"confiance_diagnostic":"<Élevée|Moyenne|Faible>","score":<0-100>,"evaluation":"<CONFORME|ACCEPTABLE|NON_CONFORME|DANGEREUX>","anomalies":[{"type":"","title":"","description":"","gravite":"","risque":"","action":"","norme":"","confidence":0}],"recommandations":[""],"description_image":""}');
+    ctxLines.push('');
+    ctxLines.push('Rubriques obligatoires:');
+    ctxLines.push('- resume: Résumé du diagnostic en 2-3 phrases');
+    ctxLines.push('- analyse_image: Description technique détaillée de ce que tu vois');
+    ctxLines.push('- resultats_recherche: Ce que la recherche Internet a révélé sur ce type de problème');
+    ctxLines.push('- causes_probables: Causes classées par ordre de probabilité');
+    ctxLines.push('- verifications_recommandées: Contrôles à effectuer sur site');
+    ctxLines.push('- actions_correctives: Actions correctives et préventives');
+    ctxLines.push('- niveau_criticite: CRITIQUE (immédiat) / MAJEURE (<48h) / MINEURE (<30j)');
+    ctxLines.push('- references_documentaires: Normes, bulletins constructeur, manuels consultés');
+    ctxLines.push('- confiance_diagnostic: Niveau de confiance du diagnostic');
     ctxLines.push('1. Examine l\'image avec attention. Identifie CHAQUE anomalie, défaut ou non-conformité visible.');
     ctxLines.push('2. Pour chaque anomalie, fournis:');
     ctxLines.push('   - type: electrique | mecanique | structure | securite | qualite | conformite');
@@ -15810,6 +15982,65 @@ const GEEM_Vision = {
       });
       h+='</div></details>';
     }
+    if(analysis.resume || analysis.analyse_image || analysis.resultats_recherche){
+      h+='<div style="margin-top:14px;border:1px solid var(--border-line);border-radius:10px;padding:14px;background:var(--bg-panel);">';
+      h+='<h4 style="margin:0 0 10px;font-size:13px;">📋 Rapport Diagnostic Complet</h4>';
+      if(analysis.resume){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:var(--accent);">📝 Résumé</strong>';
+        h+='<div style="font-size:12px;margin-top:4px;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid var(--accent);">'+esc(analysis.resume)+'</div></div>';
+      }
+      if(analysis.analyse_image){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:#3b82f6;">📷 Analyse de l\'image</strong>';
+        h+='<div style="font-size:12px;margin-top:4px;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #3b82f6;">'+esc(analysis.analyse_image)+'</div></div>';
+      }
+      if(analysis.resultats_recherche){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:#8b5cf6;">🌐 Résultats Recherche Internet</strong>';
+        h+='<div style="font-size:12px;margin-top:4px;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #8b5cf6;">'+esc(analysis.resultats_recherche)+'</div></div>';
+      }
+      if(analysis.causes_probables && analysis.causes_probables.length > 0){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:#f59e0b;">🔍 Causes Probables (par ordre de probabilité)</strong>';
+        h+='<div style="margin-top:4px;">';
+        analysis.causes_probables.forEach(function(c,i){
+          h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:rgba(245,158,11,.04);font-size:11px;border-left:3px solid '+(i===0?'#f59e0b':'#f59e0b80')+';"><strong>'+(i+1)+'.</strong> '+esc(c)+'</div>';
+        });
+        h+='</div></div>';
+      }
+      if(analysis.verifications_recommandees && analysis.verifications_recommandees.length > 0){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:#10b981;">✅ Vérifications Recommandées</strong>';
+        h+='<div style="margin-top:4px;">';
+        analysis.verifications_recommandees.forEach(function(v){
+          h+='<div style="padding:4px 8px;font-size:11px;">• '+esc(v)+'</div>';
+        });
+        h+='</div></div>';
+      }
+      if(analysis.actions_correctives && analysis.actions_correctives.length > 0){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:#ef4444;">🔧 Actions Correctives</strong>';
+        h+='<div style="margin-top:4px;">';
+        analysis.actions_correctives.forEach(function(a,i){
+          h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:rgba(239,68,68,.04);font-size:11px;border-left:3px solid '+(i===0?'#ef4444':'#ef444480')+';">'+esc(a)+'</div>';
+        });
+        h+='</div></div>';
+      }
+      if(analysis.niveau_criticite){
+        var critColor = analysis.niveau_criticite==='CRITIQUE'?'#ef4444':analysis.niveau_criticite==='MAJEURE'?'#f59e0b':'#10b981';
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;">⚠️ Niveau de Criticité : </strong>';
+        h+='<span style="padding:3px 10px;border-radius:4px;font-weight:700;font-size:11px;background:'+critColor+'20;color:'+critColor+';">'+esc(analysis.niveau_criticite)+'</span></div>';
+      }
+      if(analysis.references_documentaires && analysis.references_documentaires.length > 0){
+        h+='<div style="margin-bottom:10px;"><strong style="font-size:11px;color:var(--text-faint);">📚 Références Documentaires</strong>';
+        h+='<div style="margin-top:4px;">';
+        analysis.references_documentaires.forEach(function(r){
+          h+='<div style="padding:3px 8px;font-size:10px;color:var(--text-faint);">• '+esc(r)+'</div>';
+        });
+        h+='</div></div>';
+      }
+      if(analysis.confiance_diagnostic){
+        var confColor = analysis.confiance_diagnostic==='Élevée'?'#10b981':analysis.confiance_diagnostic==='Moyenne'?'#f59e0b':'#ef4444';
+        h+='<div style="padding:6px 10px;background:var(--bg-raised);border-radius:6px;font-size:11px;"><strong>🎯 Confiance du diagnostic : </strong>';
+        h+='<span style="color:'+confColor+';font-weight:700;">'+esc(analysis.confiance_diagnostic)+'</span></div>';
+      }
+      h+='</div>';
+    }
     h+='<div style="margin-top:12px;padding:8px;background:var(--bg-raised);border-radius:6px;font-size:10px;color:var(--text-faint);">';
     h+='⚠️ <strong>Avertissement :</strong> Analyse générée par IA. À confirmer par inspection sur site. En cas de doute, appliquer le principe de précaution et consigner l\'équipement.';
     h+='</div></div>';
@@ -15911,7 +16142,7 @@ function analyzeVisionFile(file){
   var equip = (document.getElementById('visionEquip')||{}).value||'';
   var notes = (document.getElementById('visionNotes')||{}).value||'';
   var context = {lieu:lieu, type_equipement:equip, notes:notes, timestamp:new Date().toLocaleString('fr-FR')};
-  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse expert en cours…<br><span style="font-size:10px;">'+(GEEM_Connect.hasAnyKey()?'🧠 IA Vision connectée · Analyse technique profonde':'🔍 Analyse pixel locale · Détection basique')+'</span></div></div>';
+  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">🔍 Recherche Internet + Analyse IA en cours…<br><span style="font-size:10px;">'+(GEEM_Connect.hasAnyKey()?'🌐 Recherche fabricant + 🧠 IA Vision connectée':'🔍 Analyse pixel locale · Détection basique')+'</span></div></div>';
   results.innerHTML = '';
 
   var reader = new FileReader();
@@ -15919,43 +16150,92 @@ function analyzeVisionFile(file){
     var dataUrl = e.target.result;
     GEEM_Vision._analyzeImage(file, function(localAnalysis){
       if(GEEM_Connect.hasAnyKey()){
-        var prompt = GEEM_Vision._buildAIPrompt(context, localAnalysis);
-        GEEM_Connect.vision(dataUrl, prompt, {maxTokens:3000}).then(function(aiResult){
-          if(aiResult && aiResult.text){
-            var aiData = GEEM_Vision._parseAIResponse(aiResult.text);
-            if(aiData && aiData.anomalies && aiData.anomalies.length > 0){
-              var aiFindings = aiData.anomalies.map(function(a){
-                return GEEM_Vision._makeFinding(a.type||'qualite', a.title||'Anomalie', a.description||'', a.gravite||'MINEURE', a.risque||'À évaluer', a.probabilite||'Moyenne', a.action||'Inspection recommandée', a.norme||'ISO 9001', a.confidence||70);
-              });
-              var mergedFindings = GEEM_Vision._mergeFindings(aiFindings, localAnalysis.findings);
-              var analysis = {
-                scoreConformite: aiData.score || localAnalysis.scoreConformite,
-                evaluationGlobale: aiData.evaluation || localAnalysis.evaluationGlobale,
-                findings: mergedFindings,
-                synthese: aiData.synthese || aiData.synthse || '',
-                imageURL: dataUrl,
-                originalName: file.name,
-                fileSize: (file.size/1024).toFixed(1)+' Ko',
-                mimeType: file.type,
-                provider: 'IA Vision (' + aiResult.provider + ' · ' + aiResult.model + ')',
-                pixelAnalysis: localAnalysis,
-                aiRaw: aiResult.text,
-                mode: 'ai'
-              };
-              GEEM_Vision._lastAnalysis = analysis;
-              GEEM_Vision._addToHistory(analysis);
-              preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
-              results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
-              logActivity('Vision IA', 'Analyse IA Vision', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-              toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-              GEEM_Vision._wireActions(results);
-              return;
+        GEEM_WebSearch.researchForDiagnostic({equipment:equip,anomaly:notes||'anomalie'}).then(function(researchData){
+          var webCtx = GEEM_WebSearch.buildResearchContext(researchData);
+          var prompt = GEEM_Vision._buildAIPrompt(context, localAnalysis, webCtx);
+          GEEM_Connect.vision(dataUrl, prompt, {maxTokens:4000}).then(function(aiResult){
+            if(aiResult && aiResult.text){
+              var aiData = GEEM_Vision._parseAIResponse(aiResult.text);
+              if(aiData && aiData.anomalies && aiData.anomalies.length > 0){
+                var aiFindings = aiData.anomalies.map(function(a){
+                  return GEEM_Vision._makeFinding(a.type||'qualite', a.title||'Anomalie', a.description||'', a.gravite||'MINEURE', a.risque||'À évaluer', a.probabilite||'Moyenne', a.action||'Inspection recommandée', a.norme||'ISO 9001', a.confidence||70);
+                });
+                var mergedFindings = GEEM_Vision._mergeFindings(aiFindings, localAnalysis.findings);
+                var analysis = {
+                  scoreConformite: aiData.score || localAnalysis.scoreConformite,
+                  evaluationGlobale: aiData.evaluation || localAnalysis.evaluationGlobale,
+                  findings: mergedFindings,
+                  synthese: aiData.synthese || aiData.synthse || aiData.resume || '',
+                  resume: aiData.resume || '',
+                  analyse_image: aiData.analyse_image || '',
+                  resultats_recherche: aiData.resultats_recherche || '',
+                  causes_probables: aiData.causes_probables || [],
+                  verifications_recommandees: aiData.verifications_recommandées || aiData.verifications_recommandees || [],
+                  actions_correctives: aiData.actions_correctives || [],
+                  niveau_criticite: aiData.niveau_criticite || '',
+                  references_documentaires: aiData.references_documentaires || [],
+                  confiance_diagnostic: aiData.confiance_diagnostic || '',
+                  imageURL: dataUrl,
+                  originalName: file.name,
+                  fileSize: (file.size/1024).toFixed(1)+' Ko',
+                  mimeType: file.type,
+                  provider: 'IA Vision (' + aiResult.provider + ' · ' + aiResult.model + ')',
+                  pixelAnalysis: localAnalysis,
+                  webResearch: researchData,
+                  aiRaw: aiResult.text,
+                  mode: 'ai'
+                };
+                GEEM_Vision._lastAnalysis = analysis;
+                GEEM_Vision._addToHistory(analysis);
+                preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
+                results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
+                logActivity('Vision IA', 'Analyse IA Vision', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+                toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+                GEEM_Vision._wireActions(results);
+                return;
+              }
             }
-          }
-          GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+            GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+          }).catch(function(err){
+            console.warn('[Vision] AI error:', err);
+            GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+          });
         }).catch(function(err){
-          console.warn('[Vision] AI error:', err);
-          GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+          console.warn('[WebSearch] Research error:', err);
+          var webCtx = '';
+          var prompt = GEEM_Vision._buildAIPrompt(context, localAnalysis, webCtx);
+          GEEM_Connect.vision(dataUrl, prompt, {maxTokens:4000}).then(function(aiResult){
+            if(aiResult && aiResult.text){
+              var aiData = GEEM_Vision._parseAIResponse(aiResult.text);
+              if(aiData && aiData.anomalies && aiData.anomalies.length > 0){
+                var aiFindings = aiData.anomalies.map(function(a){
+                  return GEEM_Vision._makeFinding(a.type||'qualite', a.title||'Anomalie', a.description||'', a.gravite||'MINEURE', a.risque||'À évaluer', a.probabilite||'Moyenne', a.action||'Inspection recommandée', a.norme||'ISO 9001', a.confidence||70);
+                });
+                var mergedFindings = GEEM_Vision._mergeFindings(aiFindings, localAnalysis.findings);
+                var analysis = {
+                  scoreConformite: aiData.score || localAnalysis.scoreConformite,
+                  evaluationGlobale: aiData.evaluation || localAnalysis.evaluationGlobale,
+                  findings: mergedFindings,
+                  synthese: aiData.synthese || aiData.synthse || aiData.resume || '',
+                  imageURL: dataUrl,
+                  originalName: file.name,
+                  fileSize: (file.size/1024).toFixed(1)+' Ko',
+                  mimeType: file.type,
+                  provider: 'IA Vision (' + aiResult.provider + ' · ' + aiResult.model + ')',
+                  pixelAnalysis: localAnalysis,
+                  aiRaw: aiResult.text,
+                  mode: 'ai'
+                };
+                GEEM_Vision._lastAnalysis = analysis;
+                GEEM_Vision._addToHistory(analysis);
+                preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
+                results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
+                GEEM_Vision._wireActions(results);
+                return;
+              }
+            }
+            GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+          }).catch(function(e2){ GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results); });
         });
       } else {
         setTimeout(function(){ GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results); }, 200);
