@@ -3577,6 +3577,80 @@ const GEEM_AI = {
     }
     h+='</div>';
     el.innerHTML=h;
+  },
+
+  async aiPerformanceAnalysis(){
+    var perf=DB.performances||[];
+    var recent=perf.filter(function(p){return p.date&&new Date(p.date)>new Date(Date.now()-30*86400000);});
+    var summary=recent.map(function(p){return (p.date||'')+' '+(p.poste||'')+' — '+((p.production||p.power||'?')+'MW')+' / '+((p.capacite||'?')+'MW')+' ('+((p.taux||'?'))+'%)'+((p.vent||p.windSpeed||'')?' vent: '+p.vent+p.windSpeed:'');}).join('\n');
+    var prompt='ANALYSE PERFORMANCES — Parc Aftissat\n\nDONNÉES 30J ('+recent.length+'):\n'+(summary||'Aucune donnée')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse en JSON:\n{"score_performance":<0-100>,"resume":"<synthèse>","tendance_production":"<haissante|stable|baisse>","turbinessousperformantes":[{"nom":"<nom>","production":<MW>,"attendu":<MW>,"ecart":"<%>","cause":"<cause>","action":"<action>"}],"optimisations":["<optimisation>"],"pertes_estimees":<MAD>,"recommandations":["<recommandation>"]}';
+    var r=await this._callLLM(prompt,{system:'Ingénieur performance éoliennes. Analyse power curve, capacity factor, disponibilité technique.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiTeamOptimization(){
+    var teams=DB.teams||[];
+    var interventions=DB.interventions||[];
+    var activeInterv=interventions.filter(function(i){return i.statut==='En cours'||i.statut==='Planifiée';});
+    var teamSummary=teams.map(function(t){
+      var teamInterv=activeInterv.filter(function(i){return (i.equipe||i.responsable||'')===t.nom;});
+      return t.nom+' ('+(t.role||t.specialite||'')+') — '+(t.membres||t.effectif||'?')+' membres, '+teamInterv.length+' interventions actives';
+    }).join('\n');
+    var prompt='OPTIMISATION ÉQUIPES — Parc Aftissat\n\nÉQUIPES ('+teams.length+'):\n'+(teamSummary||'Aucune équipe')+'\n\nINTERVENTIONS ACTIVES: '+activeInterv.length+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nOptimisation en JSON:\n{"resume":"<synthèse>","repartition":[{"equipe":"<nom>","charge":<N>,"disponibilite":"<%>","suggestion":"<suggestion>"}],"alertes_surcharge":["<équipe>"],"skills_manquants":["<compétence>"],"recommandations":["<recommandation>"],"gains_estimes":"<ex: 15% productivité>"}';
+    var r=await this._callLLM(prompt,{system:'Responsable RH maintenance industrielle. Optimisation plannings, compétences, charge de travail.',maxTokens:1500});
+    return this._parseAIJSON(r);
+  },
+
+  _smartAlertInterval:null,
+  _smartAlertLastRun:0,
+  _smartAlertCache:{},
+  startSmartAlerts(){
+    if(this._smartAlertInterval) return;
+    var self=this;
+    this._smartAlertInterval=setInterval(function(){self._runSmartAlerts();},300000);
+    setTimeout(function(){self._runSmartAlerts();},30000);
+  },
+  async _runSmartAlerts(){
+    if(!GEEM_Connect.hasAnyKey()) return;
+    if(Date.now()-this._smartAlertLastRun<240000) return;
+    this._smartAlertLastRun=Date.now();
+    var alerts=[];
+    var anomalies=DB.anomalies||[];
+    var critical=anomalies.filter(function(a){return a.gravite==='Critique'&&a.statut!=='Clôturée';});
+    if(critical.length>0) alerts.push({type:'critical',icon:'🚨',text:critical.length+' anomalie(s) critique(s) ouverte(s)',action:'anomalies'});
+    var stock=DB.articles||[];
+    var lowStock=stock.filter(function(a){return Number(a.quantite)<=Number(a.seuilAlerte||0);});
+    if(lowStock.length>0) alerts.push({type:'warning',icon:'📦',text:lowStock.length+' article(s) en stock bas',action:'stock'});
+    var today=todayISO();
+    var overdue=(DB.visites||[]).filter(function(v){return v.prochaineDatePrevue&&v.prochaineDatePrevue<today;});
+    if(overdue.length>0) alerts.push({type:'warning',icon:'🔍',text:overdue.length+' visite(s) TPE en retard',action:'visites'});
+    var activePermits=(DB.permits||[]).filter(function(p){return p.statut==='Actif';});
+    if(activePermits.length>3) alerts.push({type:'info',icon:'🛡️',text:activePermits.length+' permis actifs — vérifier conformité',action:'hse'});
+    var openWO=(DB.workOrders||[]).filter(function(w){return w.statut!=='Terminé'&&w.statut!=='Clôturé';});
+    if(openWO.length>10) alerts.push({type:'info',icon:'📋',text:openWO.length+' ordres de travail ouverts — prioriser',action:'workOrders'});
+    if(alerts.length===0) return;
+    this._smartAlertCache={alerts:alerts,ts:Date.now()};
+    this._renderSmartAlertBadge(alerts);
+  },
+  _renderSmartAlertBadge(alerts){
+    var badge=document.getElementById('smartAlertBadge');
+    var panel=document.getElementById('smartAlertPanel');
+    if(!badge) return;
+    badge.style.display=alerts.length>0?'flex':'none';
+    badge.textContent=alerts.length;
+    if(!panel) return;
+    var h='<div style="max-height:300px;overflow-y:auto;">';
+    alerts.forEach(function(a){
+      var bgColor=a.type==='critical'?'rgba(239,68,68,.06)':a.type==='warning'?'rgba(245,158,11,.06)':'rgba(59,130,246,.04)';
+      var borderColor=a.type==='critical'?'var(--accent-red)':a.type==='warning'?'var(--accent-amber)':'var(--accent-blue)';
+      h+='<div onclick="route=\''+a.action+'\';renderAll();" style="padding:8px 10px;margin-bottom:4px;border-radius:6px;background:'+bgColor+';border-left:3px solid '+borderColor+';font-size:11px;cursor:pointer;display:flex;align-items:center;gap:8px;">';
+      h+='<span style="font-size:16px;">'+a.icon+'</span>';
+      h+='<span style="flex:1;color:var(--text-primary);">'+esc(a.text)+'</span>';
+      h+='<span style="color:var(--text-faint);font-size:10px;">→</span>';
+      h+='</div>';
+    });
+    h+='</div>';
+    panel.innerHTML=h;
   }
 };
 
@@ -5175,6 +5249,14 @@ function renderTopbar(){
     <button class="btn btn-ghost btn-sm" id="cmdPaletteBtn" title="Commandes rapides (Ctrl+K)" aria-label="Commandes rapides" style="font-size:11px;font-family:var(--font-mono);">${ICONS.bolt}</button>
     <button class="btn btn-ghost btn-sm" id="qrScanBtn" title="Scanner un QR code" aria-label="Scanner un QR code">${ICONS.qrcode}</button>
     <div class="notif-wrap">
+      <div style="position:relative;margin-right:4px;">
+        <button class="notif-bell" id="smartAlertBtn" title="Alertes IA" style="background:rgba(239,68,68,.08);border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:none;cursor:pointer;font-size:14px;" onclick="document.getElementById('smartAlertPanel').style.display=document.getElementById('smartAlertPanel').style.display==='block'?'none':'block'">⚡</button>
+        <span id="smartAlertBadge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent-red);color:white;font-size:9px;font-weight:700;border-radius:50%;width:16px;height:16px;display:none;align-items:center;justify-content:center;">0</span>
+      </div>
+      <div id="smartAlertPanel" style="display:none;position:absolute;top:40px;right:40px;width:300px;max-height:340px;background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.15);z-index:9999;overflow:hidden;">
+        <div style="padding:10px 12px;background:linear-gradient(135deg,#ef4444,#dc2626);color:white;font-size:12px;font-weight:700;">⚡ Alertes IA — Surveillance proactive</div>
+        <div style="padding:8px;font-size:11px;color:var(--text-faint);">Vérification automatique toutes les 5 minutes.</div>
+      </div>
       <button class="notif-bell" id="notifBellBtn" title="Centre de notifications" aria-label="Notifications">
         ${ICONS.bell}
         <span class="notif-badge zero" id="notifBadge">0</span>
@@ -6386,6 +6468,20 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
       </div>
       <div id="aiEquipResult" style="font-size:12px;color:var(--text-faint);">Prédiction fin de vie, obsolescence, plan de remplacement et maintenance.</div>
     </div>` : ''}
+    ${moduleKey==='performances' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #22c55e;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">📊 Analyse performances IA</h3>
+        <button class="btn btn-sm" id="aiPerfAnalysis" style="background:linear-gradient(135deg,#22c55e,#16a34a);color:white;border:none;">📊 Analyser performances</button>
+      </div>
+      <div id="aiPerfResult" style="font-size:12px;color:var(--text-faint);">Détection sous-performance, power curve, optimisation production.</div>
+    </div>` : ''}
+    ${moduleKey==='teams' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #f97316;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">👥 Optimisation équipes IA</h3>
+        <button class="btn btn-sm" id="aiTeamOptim" style="background:linear-gradient(135deg,#f97316,#ea580c);color:white;border:none;">👥 Optimiser équipes</button>
+      </div>
+      <div id="aiTeamResult" style="font-size:12px;color:var(--text-faint);">Répartition charge, détection surcharge, compétences manquantes.</div>
+    </div>` : ''}
     <div class="table-wrap${tagIsMode(moduleKey)?' tag-mode':''}">
       <table>
         <thead><tr>${tagIsMode(moduleKey)?`<th class="tag-col"><input type="checkbox" id="tagAll_${moduleKey}" title="Tout sélectionner"></th>`:''}${cfg.columns.map(c=>{
@@ -6618,6 +6714,50 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
       });
     }
     if(data.recommandations&&data.recommandations.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>💡 Recommandations:</strong><br>'+data.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
+    el.innerHTML=h;
+  };
+  const aiPerfAnalysis=document.getElementById('aiPerfAnalysis');
+  if(aiPerfAnalysis) aiPerfAnalysis.onclick=async()=>{
+    const el=document.getElementById('aiPerfResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse performances en cours…';
+    const data=await GEEM_AI.aiPerformanceAnalysis();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse performances indisponible</span>';return;}
+    let h='';
+    var scoreColor=(data.score_performance||0)>70?'var(--brand-green)':(data.score_performance||0)>40?'var(--accent-amber)':'var(--accent-red)';
+    h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:20px;font-weight:700;color:'+scoreColor+';">'+(data.score_performance||0)+'/100</div><div style="font-size:9px;color:var(--text-faint);">Score performance</div></div>';
+    if(data.tendance_production) h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:14px;font-weight:700;color:var(--accent);">'+esc(data.tendance_production==='haissante'?'↗ Hausse':data.tendance_production==='baisse'?'↘ Baisse':'→ Stable')+'</div><div style="font-size:9px;color:var(--text-faint);">Tendance</div></div>';
+    if(data.pertes_estimees) h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:14px;font-weight:700;color:var(--accent-red);">'+data.pertes_estimees.toLocaleString('fr-FR')+' DH</div><div style="font-size:9px;color:var(--text-faint);">Pertes estimées</div></div>';
+    h+='</div>';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #22c55e;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.turbinessousperformantes&&data.turbinessousperformantes.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">⚠️ Sous-performance détectée</div>';
+      data.turbinessousperformantes.forEach(function(t){
+        h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:rgba(34,197,94,.04);font-size:11px;border-left:3px solid var(--accent-amber);"><strong>'+esc(t.nom||'')+'</strong> — '+esc(t.production||'')+'MW / '+esc(t.attendu||'')+'MW <span style="color:var(--accent-red);">(-'+esc(t.ecart||'')+')</span><div style="font-size:10px;color:var(--text-faint);">Cause: '+esc(t.cause||'')+' → '+esc(t.action||'')+'</div></div>';
+      });
+    }
+    if(data.optimisations&&data.optimisations.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>💡 Optimisations:</strong><br>'+data.optimisations.map(function(o){return '• '+esc(o);}).join('<br>')+'</div>';
+    el.innerHTML=h;
+  };
+  const aiTeamOptim=document.getElementById('aiTeamOptim');
+  if(aiTeamOptim) aiTeamOptim.onclick=async()=>{
+    const el=document.getElementById('aiTeamResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Optimisation équipes en cours…';
+    const data=await GEEM_AI.aiTeamOptimization();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Optimisation équipes indisponible</span>';return;}
+    let h='';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #f97316;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.repartition&&data.repartition.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">👥 Répartition charge</div>';
+      data.repartition.forEach(function(r){
+        var chargeColor=r.charge>8?'var(--accent-red)':r.charge>5?'var(--accent-amber)':'var(--brand-green)';
+        h+='<div style="padding:5px 8px;margin-bottom:3px;border-radius:4px;background:var(--bg-raised);font-size:11px;display:flex;justify-content:space-between;"><strong>'+esc(r.equipe||'')+'</strong><span style="color:var(--text-faint);">Charge: '+r.charge+' · Dispo: '+esc(r.disponibilite||'')+'</span></div>';
+        if(r.suggestion) h+='<div style="font-size:10px;color:var(--text-faint);padding-left:12px;">→ '+esc(r.suggestion)+'</div>';
+      });
+    }
+    if(data.alertes_surcharge&&data.alertes_surcharge.length>0) h+='<div style="margin-top:6px;padding:6px;background:rgba(239,68,68,.06);border-radius:4px;font-size:11px;color:var(--accent-red);"><strong>🚨 Surcharge:</strong> '+data.alertes_surcharge.map(function(a){return esc(a);}).join(', ')+'</div>';
+    if(data.skills_manquants&&data.skills_manquants.length>0) h+='<div style="margin-top:4px;font-size:11px;"><strong>🎓 Compétences manquantes:</strong> '+data.skills_manquants.map(function(s){return esc(s);}).join(', ')+'</div>';
+    if(data.gains_estimes) h+='<div style="margin-top:4px;font-size:10px;color:var(--brand-green);font-style:italic;">📈 '+esc(data.gains_estimes)+'</div>';
     el.innerHTML=h;
   };
   el.querySelectorAll('thead th[data-sort-key]').forEach(th=>{
@@ -16588,6 +16728,7 @@ function renderAudit(el){
     });
   }, 1000);
   GEEM_AI_Chat._loadMode();
+  GEEM_AI.startSmartAlerts();
   const enterBtn=document.querySelector('.sp-enter');
   if(enterBtn) enterBtn.onclick=showApp;
   const sp=document.getElementById('splashScreen');
