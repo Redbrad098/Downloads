@@ -8205,6 +8205,7 @@ function openForm(moduleKey, record){
           ${cfg.fields.map(f=> f.full ? '' : fieldHTML(f, record?record[f.key]:'')).join('')}
         </div>
         ${cfg.fields.filter(f=>f.full).map(f=>fieldHTML(f, record?record[f.key]:'')).join('')}
+        ${moduleKey==='interventions' ? '<div id="kbInterventionSuggestions" style="margin-top:12px;"></div>' : ''}
       </div>
       <div class="modal-foot">
         <button class="btn btn-ghost" id="cancelBtn">Annuler</button>
@@ -8212,6 +8213,24 @@ function openForm(moduleKey, record){
       </div>
     </div>
   `;
+  // KB Suggestions for new interventions
+  if(moduleKey==='interventions' && !record){
+    try{
+      GEEM_Knowledge._load();
+      var kbProcs = GEEM_Knowledge.getByCategory('procedure').slice(0,3);
+      var kbFails = GEEM_Knowledge.getByCategory('failure').slice(0,3);
+      var sugEl = document.getElementById('kbInterventionSuggestions');
+      if(sugEl && (kbProcs.length>0||kbFails.length>0)){
+        var sh = '<div style="padding:10px;background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.2);border-radius:8px;">';
+        sh += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;"><span style="font-size:14px;">📚</span><strong style="font-size:11px;color:#3b82f6;">Procédures et pannes connues pour référence</strong></div>';
+        kbProcs.concat(kbFails).forEach(function(k){
+          sh += '<div style="padding:4px 6px;margin-bottom:3px;font-size:10px;color:var(--text-muted);cursor:pointer;" onclick="GEEM_Knowledge._showEntryDetail(\''+k.id+'\')">• '+esc(k.title.substring(0,70))+' <span style="color:var(--text-faint);">('+k.confidence+'%)</span></div>';
+        });
+        sh += '</div>';
+        sugEl.innerHTML = sh;
+      }
+    }catch(e){}
+  }
   document.body.appendChild(backdrop);
   renderFileList(window.__currentExistingIds);
   attachSpellCheckHandlers(backdrop);
@@ -8383,6 +8402,7 @@ function openDetail(moduleKey, id){
           ${cfg.fields.filter(f=>f.type!=='file').map(f=>`<div class="detail-item ${f.full?'full':''}"><div class="dl">${f.label}</div><div class="dv">${esc(fieldDisplayValue(f, record))}</div></div>`).join('')}
           <div class="detail-item full"><div class="dl">Pièces jointes</div><div class="file-list">${attachHTML}</div></div>
         </div>
+        ${moduleKey==='anomalies' ? `<div id="kbAnomalyInsights" style="margin-top:12px;"></div>` : ''}
         ${moduleKey==='anomalies' && GEEM_Connect.hasAnyKey() ? `<div id="aiAnomalyResult" style="margin-top:12px;"></div>` : ''}
       </div>
       <div class="modal-foot">
@@ -8401,6 +8421,32 @@ function openDetail(moduleKey, id){
   function close(){ backdrop.remove(); }
   backdrop.querySelector('.close-x').onclick = close;
   backdrop.onclick = (e)=>{ if(e.target===backdrop) close(); };
+  // KB Insights for anomalies
+  if(moduleKey==='anomalies'){
+    try{
+      GEEM_Knowledge._load();
+      var searchTerms = [(record.anomalie||''),(record.description||''),(record.typeAnomalie||''),(record.equipement||'')].filter(Boolean).join(' ');
+      var kbResults = GEEM_Knowledge.findSimilarFailures(searchTerms, record.equipement||'');
+      var kbEl = document.getElementById('kbAnomalyInsights');
+      if(kbEl && kbResults.length > 0){
+        var kh = '<div style="padding:10px;background:rgba(14,148,136,.04);border:1px solid rgba(14,148,136,.2);border-radius:8px;">';
+        kh += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;"><span style="font-size:14px;">📚</span><strong style="font-size:12px;color:var(--accent-teal);">Connaissances associées dans la base ('+kbResults.length+')</strong></div>';
+        kbResults.slice(0,4).forEach(function(r){
+          var k = r.entry;
+          var statusIcon = k.validationStatus==='validated'?'✅':k.validationStatus==='partial'?'⚠️':'📋';
+          kh += '<div style="padding:6px 8px;margin-bottom:4px;background:var(--bg-raised);border-radius:4px;font-size:11px;cursor:pointer;" onclick="GEEM_Knowledge._showEntryDetail(\''+k.id+'\')">';
+          kh += '<div style="display:flex;justify-content:space-between;"><strong>'+statusIcon+' '+esc(k.title.substring(0,60))+'</strong><span style="color:var(--text-faint);">'+k.confidence+'%</span></div>';
+          kh += '<div style="color:var(--text-muted);margin-top:2px;">'+esc(k.content.substring(0,150))+'</div>';
+          if(k.sources.length>0) kh += '<div style="color:var(--text-faint);font-size:9px;margin-top:2px;">Sources: '+k.sources.map(function(s){return s.type;}).join(', ')+'</div>';
+          kh += '</div>';
+        });
+        kh += '</div>';
+        kbEl.innerHTML = kh;
+      } else if(kbEl){
+        kbEl.innerHTML = '<div style="padding:8px;font-size:11px;color:var(--text-faint);">📚 Aucune connaissance associée dans la base. L\'ingestion automatique en ajoutera when des données similaires seront disponibles.</div>';
+      }
+    }catch(e){}
+  }
   document.getElementById('editBtn').onclick = ()=>{ close(); openForm(moduleKey, record); };
   document.getElementById('delBtn').onclick = async ()=>{
     if(!confirm('Confirmer la suppression de cet enregistrement ?\n(Il restera 30 jours dans la corbeille, récupérable depuis Paramètres.)')) return;
@@ -15602,9 +15648,13 @@ const GEEM_AI_Chat = {
           }
         }catch(e){}
         const finalSystemWithKB = finalSystem + kbContext;
+        const kbUsed = kbContext.length > 10;
         const result = await GEEM_Connect.chat(messages, { system: finalSystemWithKB, maxTokens: 1024 });
         if(result && result.text){
-          onDone({ text: result.text, actions: ['Résumé','KPI','Rechercher','Aide'], provider: result.provider + '/' + result.model });
+          let prefix = '';
+          if(resp.provider) prefix = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:4px;">🤖 ' + resp.provider + '</div>';
+          if(kbUsed) prefix += '<div style="font-size:9px;color:var(--accent-teal);margin-bottom:4px;">📚 Base de connaissances consultée ('+GEEM_Knowledge._kb.length+' entrées)</div>';
+          onDone({ text: prefix + result.text, actions: ['Résumé','KPI','Rechercher','Aide'], provider: result.provider + '/' + result.model });
           return;
         }
       } catch(e) { console.warn('[AI Chat] API error, fallback rule-based:', e); }
