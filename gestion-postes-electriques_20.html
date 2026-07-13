@@ -3436,6 +3436,44 @@ const GEEM_AI = {
     var prompt='PRÉDICTION MAINTENANCE — Parc Aftissat\n\n'+context+'\n\nPrédit les pannes et maintenance nécessaires:\n{"predictions":[{"equipement":"<nom>","type_panne":"<description>","probabilite":<0-100>,"delai":"<ex: 2-4 semaines>","consequence":"<conséquence>","action_preventive":"<action>","cout":<MAD>","pieces":[{"reference":"<ref>","description":"<desc>"}]}],"maintenance_planifiee":[{"periode":"<mois>","travaux":["<travail>"],"duree":"<durée>","cout":<MAD>}],"resume":"<texte>","budget_total":<MAD>,"priorite":"<haute|moyenne|basse>"}';
     var r=await this._callLLM(prompt,{system:'Ingénieur maintenance prédictive éoliennes + postes 225kV. Analyse données historiques, tendances, fréquences.',maxTokens:2500});
     return this._parseAIJSON(r);
+  },
+
+  async aiPrioritizeWorkOrders(){
+    var wo=(DB.workOrders||[]).filter(function(w){return w.statut!=='Terminé'&&w.statut!=='Clôturé';});
+    if(wo.length===0) return null;
+    var summary=wo.map(function(w,i){return (i+1)+'. OT#'+(w.reference||w.id||'').substring(0,8)+' ['+(w.priorite||'?')+'] '+(w.titre||w.description||'')+' — '+(w.equipement||w.poste||'N/A')+' ('+((w.statut||'').substring(0,12))+')';}).join('\n');
+    var prompt='PRIORISATION OT — Parc Aftissat\n\nOT OUVERTS ('+wo.length+'):\n'+summary+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nPriorise et optimise en JSON:\n{"classement":[{"ordre":<N>,"ot_ref":"<ref>","raison":"<raison>","urgence":"<CRITIQUE|HAUTE|MOYENNE|BASSE>"}],"planning":[{"jour":"<date>","ot":["<ref>"],"duree_totale":"<durée>"}],"conflits":["<conflit entre OT>"],"optimisation":"<conseil>"}';
+    var r=await this._callLLM(prompt,{system:'Chef planification maintenance. Priorise selon criticité équipement, sécurité, coût downtime.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiStockPrediction(){
+    var articles=DB.articles||[];
+    var anomalies=DB.anomalies||[];
+    var interventions=DB.interventions||[];
+    var mouvements=DB.mouvements||[];
+    var recentMouvements=mouvements.filter(function(m){return m.date&&new Date(m.date)>new Date(Date.now()-90*86400000);});
+    var artSummary=articles.map(function(a){return a.reference+' ('+a.designation+'): '+a.quantite+' '+esc(a.unite||'')+' (seuil: '+a.seuilAlerte+')';}).join('\n');
+    var recentOut=recentMouvements.filter(function(m){return m.type==='Sortie';});
+    var outSummary=recentOut.map(function(m){var art=articles.find(function(a){return a.id===m.articleId;});return art?art.reference+' ×'+m.quantite:'?';}).join(', ');
+    var prompt='PRÉDICTION STOCK — Parc Aftissat\n\nARTICLES ('+articles.length+'):\n'+(artSummary||'Aucun')+'\n\nSORTIES 90J:\n'+(outSummary||'Aucune')+'\n\nANOMALIES: '+(anomalies.filter(function(a){return a.statut!=='Clôturée';}).length)+' ouvertes\nINTERVENTIONS: '+(interventions.filter(function(i){return i.statut==='En cours'||i.statut==='Planifiée';}).length)+' en cours\n\nPrédit les besoins en stock:\n{"previsions":[{"article":"<référence>","quantite_actuelle":<N>,"besoin_estime":<N>,"delai":"<ex: 2 semaines>","raison":"<raison>"}],"alertes_critiques":["<article en rupture imminente>"],"budget_reapprovisionnement":<MAD>,"recommandations":["<conseil>"]}';
+    var r=await this._callLLM(prompt,{system:'Responsable stock maintenance industrielle. Prédit based on consommation historique, tendances maintenance, plans préventifs.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiMonthlyReport(){
+    var now=new Date();
+    var monthStart=new Date(now.getFullYear(),now.getMonth(),1).toISOString().slice(0,10);
+    var monthEnd=now.toISOString().slice(0,10);
+    var prevMonth=new Date(now.getFullYear(),now.getMonth()-1,1).toISOString().slice(0,10);
+    var prevEnd=new Date(now.getFullYear(),now.getMonth(),0).toISOString().slice(0,10);
+    var curMonthAnomalies=(DB.anomalies||[]).filter(function(a){return a.date>=monthStart&&a.date<=monthEnd;});
+    var prevMonthAnomalies=(DB.anomalies||[]).filter(function(a){return a.date>=prevMonth&&a.date<=prevEnd;});
+    var curMonthInterventions=(DB.interventions||[]).filter(function(i){return i.date>=monthStart&&i.date<=monthEnd;});
+    var prevMonthInterventions=(DB.interventions||[]).filter(function(i){return i.date>=prevMonth&&i.date<=prevEnd;});
+    var prompt='RAPPORT MENSUEL — '+now.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'\n\nMOIS EN COURS:\n- Anomalies: '+curMonthAnomalies.length+' (critiques: '+curMonthAnomalies.filter(function(a){return a.gravite==='Critique';}).length+')\n- Interventions: '+curMonthInterventions.length+' (terminées: '+curMonthInterventions.filter(function(i){return i.statut==='Terminée';}).length+')\n\nMOIS PRÉCÉDENT:\n- Anomalies: '+prevMonthAnomalies.length+'\n- Interventions: '+prevMonthInterventions.length+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nGénère un rapport mensuel en JSON:\n{"titre":"<titre>","resume_direction":"<synthèse 3-4 lignes pour direction>","section.activite":{"resume":"<texte>","indicateurs":{"anomalies":"<N> (+/-X vs mois préc.)","interventions":"<N>","taux_resolution":"<%>","mtbf":"<j>","mttr":"<h>"}},"section.securite":{"resume":"<texte>","incidents":<N>,"presque_accidents":<N>},"section.stock":{"resume":"<texte>","alertes":<N>,"valeur":<MAD>,"reappro":"<O/N>"},"section.prevision":{"mois_prochain":["<prévision>"],"budget":"<MAD>"},"conclusion":"<texte>"}';
+    var r=await this._callLLM(prompt,{system:'Directeur maintenance. Rapport mensuel pour direction générale EEM/Nareva. Concis, orienté KPIs, comparatif mensuel.',maxTokens:2500});
+    return this._parseAIJSON(r);
   }
 };
 
@@ -5507,6 +5545,7 @@ function renderDashboard(el){
           ${allPostes().map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}
         </select>
         <button class="btn btn-primary btn-sm" id="globalSynthesisBtn">${ICONS.pdf} Rapport synthèse</button>
+        ${GEEM_Connect.hasAnyKey() ? `<button class="btn btn-sm" id="dashMonthlyReport" style="background:linear-gradient(135deg,#0ea5e9,#06b6d4);color:white;border:none;">📊 Rapport mensuel IA</button>` : ''}
         <button class="btn btn-sm" style="background:rgba(239,68,68,.1);color:var(--accent-red);border:1px solid rgba(239,68,68,.25);flex-shrink:0;" onclick="deleteModuleData(['interventions','anomalies','visites','dangers','workOrders','permits','articles','mouvements','turbines','equipment','scadaPoints','alarms','performances','teams','dossiers','documents','turbineMaintenance','turbineIntervention','turbineCorrective','networkMaintenance'],'Toutes les données GEEM')">${ICONS.trash} Tout supprimer</button>
       </div>
     </div>
@@ -5593,6 +5632,33 @@ function renderDashboard(el){
     visitesEnRetard, visitesAPrevoir, tauxConformite, tauxResolution, tauxInterventions,
     gravDist, riskDist, statutInterventionDist, stockParCat, valeurTotaleStock,
   });
+  const dashMonthlyBtn=document.getElementById('dashMonthlyReport');
+  if(dashMonthlyBtn) dashMonthlyBtn.onclick=async()=>{
+    const el=document.getElementById('dashAiResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Génération du rapport mensuel IA…';
+    const data=await GEEM_AI.aiMonthlyReport();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Rapport mensuel indisponible</span>';return;}
+    let h=GEEM_AI._renderAIResult('📊 '+esc(data.titre||'Rapport mensuel'),data,null,null);
+    if(data.section){
+      Object.entries(data.section).forEach(function([key,sec]){
+        h+='<div style="margin-top:8px;padding:8px;background:var(--bg-raised);border-radius:6px;font-size:11px;">';
+        h+='<div style="font-weight:700;color:var(--accent);margin-bottom:4px;text-transform:capitalize;">'+esc(key.replace(/_/g,' '))+'</div>';
+        if(sec.resume) h+='<div style="margin-bottom:4px;">'+esc(sec.resume)+'</div>';
+        if(sec.indicateurs){
+          h+='<div style="display:flex;gap:10px;flex-wrap:wrap;">';
+          Object.entries(sec.indicateurs).forEach(function([k,v]){h+='<span style="color:var(--text-faint);">'+esc(k)+': <strong>'+esc(String(v))+'</strong></span>';});
+          h+='</div>';
+        }
+        if(sec.incidents!=null) h+='<div style="font-size:10px;color:var(--text-faint);">Incidents: '+sec.incidents+' · Présque-accidents: '+(sec.presque_accidents||0)+'</div>';
+        if(sec.alertes!=null) h+='<div style="font-size:10px;color:var(--text-faint);">Alertes: '+sec.alertes+' · Valeur stock: '+(sec.valeur?sec.valeur.toLocaleString('fr-FR')+' DH':'N/A')+'</div>';
+        if(sec.mois_prochain) h+='<div style="font-size:10px;color:var(--text-faint);">Prévisions: '+sec.mois_prochain.map(function(p){return esc(p);}).join(', ')+'</div>';
+        if(sec.budget) h+='<div style="font-size:10px;color:var(--text-faint);">Budget: '+Number(sec.budget).toLocaleString('fr-FR')+' DH</div>';
+        h+='</div>';
+      });
+    }
+    if(data.conclusion) h+='<div style="margin-top:8px;padding:8px;background:rgba(14,165,233,.06);border-radius:6px;border-left:3px solid #0ea5e9;font-size:11px;"><strong>Conclusion:</strong> '+esc(data.conclusion)+'</div>';
+    el.innerHTML=h;
+  };
   el.querySelectorAll('[data-goto-route]').forEach(card=>{
     card.onclick = ()=>{ route = card.dataset.gotoRoute; renderAll(); };
   });
@@ -6173,6 +6239,20 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
     </div>` : ''}
     ${moduleKey==='dangers' ? renderDangerMatrix() : ''}
     ${moduleKey==='visites' ? renderVisitesConformityPanel() : ''}
+    ${moduleKey==='workOrders' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #8b5cf6;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🎯 Priorisation IA des ordres de travail</h3>
+        <button class="btn btn-sm" id="aiPrioritizeWO" style="background:linear-gradient(135deg,#8b5cf6,#a855f7);color:white;border:none;">⚡ Prioriser (${(DB.workOrders||[]).filter(w=>w.statut!=='Terminé'&&w.statut!=='Clôturé').length} ouverts)</button>
+      </div>
+      <div id="aiPrioritizeResult" style="font-size:12px;color:var(--text-faint);">Classement intelligent des OT par criticité, sécurité et coût downtime.</div>
+    </div>` : ''}
+    ${moduleKey==='stock' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #f59e0b;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">📦 Prévision IA des besoins stock</h3>
+        <button class="btn btn-sm" id="aiStockPredict" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:white;border:none;">🔮 Prédire besoins</button>
+      </div>
+      <div id="aiStockResult" style="font-size:12px;color:var(--text-faint);">Analyse des tendances de consommation et prévision des réapprovisionnements.</div>
+    </div>` : ''}
     <div class="table-wrap${tagIsMode(moduleKey)?' tag-mode':''}">
       <table>
         <thead><tr>${tagIsMode(moduleKey)?`<th class="tag-col"><input type="checkbox" id="tagAll_${moduleKey}" title="Tout sélectionner"></th>`:''}${cfg.columns.map(c=>{
@@ -6241,6 +6321,57 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
     if(data.correlations&&data.correlations.length>0) h+='<div style="font-size:11px;margin-bottom:4px;"><strong>Corrélations:</strong> '+data.correlations.map(function(c){return esc(c);}).join(' · ')+'</div>';
     if(data.actions_immediates&&data.actions_immediates.length>0) h+='<div style="font-size:11px;"><strong>Actions immédiates:</strong><br>'+data.actions_immediates.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';
     if(data.pattern) h+='<div style="font-size:10px;color:var(--text-faint);margin-top:4px;">Pattern: '+esc(data.pattern)+'</div>';
+    el.innerHTML=h;
+  };
+  const aiPrioritizeWO=document.getElementById('aiPrioritizeWO');
+  if(aiPrioritizeWO) aiPrioritizeWO.onclick=async()=>{
+    const el=document.getElementById('aiPrioritizeResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Priorisation IA en cours…';
+    const data=await GEEM_AI.aiPrioritizeWorkOrders();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Priorisation IA indisponible</span>';return;}
+    let h='';
+    if(data.classement&&data.classement.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:6px;">📋 Classement recommandé</div>';
+      data.classement.forEach(function(c){
+        var urgColor=c.urgence==='CRITIQUE'?'var(--accent-red)':c.urgence==='HAUTE'?'var(--accent-amber)':c.urgence==='MOYENNE'?'var(--accent-blue)':'var(--text-faint)';
+        h+='<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin-bottom:3px;border-radius:4px;background:var(--bg-raised);font-size:11px;border-left:3px solid '+urgColor+';">';
+        h+='<span style="font-weight:700;color:var(--accent);min-width:20px;">#'+c.ordre+'</span>';
+        h+='<span style="flex:1;"><strong>'+esc(c.ot_ref||'')+'</strong> — '+esc(c.raison||'')+'</span>';
+        h+='<span style="font-size:10px;color:'+urgColor+';font-weight:600;">'+esc(c.urgence||'')+'</span>';
+        h+='</div>';
+      });
+    }
+    if(data.planning&&data.planning.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin:10px 0 6px;">📅 Planning suggéré</div>';
+      data.planning.forEach(function(p){
+        h+='<div style="padding:5px 8px;margin-bottom:3px;border-radius:4px;background:rgba(139,92,246,.04);font-size:11px;"><strong>'+esc(p.jour||'')+'</strong>: '+p.ot.map(function(t){return esc(t);}).join(', ')+' <span style="color:var(--text-faint);">('+esc(p.duree_totale||'')+')</span></div>';
+      });
+    }
+    if(data.conflits&&data.conflits.length>0) h+='<div style="margin-top:6px;font-size:11px;color:var(--accent-red);"><strong>⚠️ Conflits:</strong> '+data.conflits.map(function(c){return esc(c);}).join(' · ')+'</div>';
+    if(data.optimisation) h+='<div style="margin-top:4px;font-size:10px;color:var(--text-faint);font-style:italic;">💡 '+esc(data.optimisation)+'</div>';
+    el.innerHTML=h;
+  };
+  const aiStockPredict=document.getElementById('aiStockPredict');
+  if(aiStockPredict) aiStockPredict.onclick=async()=>{
+    const el=document.getElementById('aiStockResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse prédictive stock en cours…';
+    const data=await GEEM_AI.aiStockPrediction();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse stock indisponible</span>';return;}
+    let h='';
+    if(data.previsions&&data.previsions.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:6px;">📦 Prévisions de réapprovisionnement</div>';
+      data.previsions.forEach(function(p){
+        var pct=Math.min(100,Math.round(p.quantite_actuelle/Math.max(1,p.besoin_estime)*100));
+        var barColor=pct<30?'var(--accent-red)':pct<70?'var(--accent-amber)':'var(--brand-green)';
+        h+='<div style="padding:6px 8px;margin-bottom:4px;border-radius:4px;background:var(--bg-raised);font-size:11px;border-left:3px solid '+barColor+';">';
+        h+='<div style="display:flex;justify-content:space-between;"><strong>'+esc(p.article||'')+'</strong><span style="color:var(--text-faint);">Actuel: '+p.quantite_actuelle+' → Besoin: '+p.besoin_estime+'</span></div>';
+        h+='<div style="font-size:10px;color:var(--text-faint);">Délai: '+esc(p.delai||'')+' — '+esc(p.raison||'')+'</div>';
+        h+='</div>';
+      });
+    }
+    if(data.alertes_critiques&&data.alertes_critiques.length>0) h+='<div style="margin-top:6px;padding:6px;background:rgba(239,68,68,.06);border-radius:4px;font-size:11px;color:var(--accent-red);"><strong>🚨 Rupture imminente:</strong> '+data.alertes_critiques.map(function(a){return esc(a);}).join(', ')+'</div>';
+    if(data.budget_reapprovisionnement) h+='<div style="margin-top:6px;padding:6px 10px;background:rgba(245,158,11,.08);border-radius:4px;font-size:12px;font-weight:600;">💰 Budget réappro: '+data.budget_reapprovisionnement.toLocaleString('fr-FR')+' DH</div>';
+    if(data.recommandations&&data.recommandations.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>💡 Recommandations:</strong><br>'+data.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
     el.innerHTML=h;
   };
   el.querySelectorAll('thead th[data-sort-key]').forEach(th=>{
