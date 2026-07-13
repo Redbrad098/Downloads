@@ -3539,6 +3539,50 @@ const GEEM_AI = {
     return this._parseAIJSON(r);
   },
 
+  async aiWeatherPerformance(){
+    var ic=this._internetCtx||null;
+    var windData=null,weatherData=null;
+    try{windData=GEEM_Internet._cache['wind'];}catch(e){}
+    try{weatherData=GEEM_Internet._cache['weather'];}catch(e){}
+    var windSpeed=windData&&windData.current?windData.current.windSpeed:(weatherData&&weatherData.current?weatherData.current.windSpeed:0);
+    var temp=weatherData&&weatherData.current?weatherData.current.temperature:0;
+    var recentPerf=(DB.performances||[]).slice(-30);
+    var perfSummary=recentPerf.map(function(p,i){return (i+1)+'. '+(p.date||'?')+': '+(p.production||'?')+'MW / vent '+(p.vent||'?')+'m/s — rendement '+(p.rendement||'?')+'%';}).join('\n');
+    var interventionsRecentes=(DB.interventions||[]).filter(function(i){return i.date&&i.date>=(function(){var d=new Date();d.setDate(d.getDate()-30);return d.toISOString().slice(0,10);})();});
+    var anomOuvertes=(DB.anomalies||[]).filter(function(a){return a.statut!=='Clôturée';});
+    var prompt='PERFORMANCE MÉTÉO — PARC AFTISSAT\n\nDonnées temps réel:\n- Vent actuel: '+windSpeed+' km/h\n- Température: '+temp+'°C\n\nPerformances récentes:\n'+(perfSummary||'Aucune donnée historique')+'\n\nInterventions récentes (30j): '+interventionsRecentes.length+'\nAnomalies ouvertes: '+anomOuvertes.length+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse en JSON:\n{"vent_moyen":<km/h>,"production_attendue":<MW>,"production_reelle":<MW>,"ecart_pct":<%>,"cause_ecart":"<cause>","recommandations":["<action>"],"pertes_estimees":<DH>,"resume":"<synthèse>","qualite_vent":"<excellent|bon|moyen|mauvais>","impact_temperature":"<description>"}';
+    var r=await this._callLLM(prompt,{system:'Expert énergies renouvelables, analyse performance éoliens. Données Open-Meteo temps réel pour Boujdour.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiEquipmentHealth(){
+    var anomalies=DB.anomalies||[];
+    var interventions=DB.interventions||[];
+    var alarms=DB.alarms||[];
+    var equipMap={};
+    anomalies.forEach(function(a){
+      var eq=(a.equipement||a.installation||'Autre').trim();
+      if(!equipMap[eq]) equipMap[eq]={anomalies:0,critiques:0,interventions:0,alarmes:0,statuts:{}};
+      equipMap[eq].anomalies++;
+      if(a.gravite==='Critique') equipMap[eq].critiques++;
+      if(a.statut) equipMap[eq].statuts[a.statut]=(equipMap[eq].statuts[a.statut]||0)+1;
+    });
+    interventions.forEach(function(i){
+      var eq=(i.equipement||'Autre').trim();
+      if(!equipMap[eq]) equipMap[eq]={anomalies:0,critiques:0,interventions:0,alarmes:0,statuts:{}};
+      equipMap[eq].interventions++;
+    });
+    alarms.forEach(function(a){
+      var eq=(a.equipment||a.source||'Autre').trim();
+      if(!equipMap[eq]) equipMap[eq]={anomalies:0,critiques:0,interventions:0,alarmes:0,statuts:{}};
+      equipMap[eq].alarmes++;
+    });
+    var eqList=Object.keys(equipMap).map(function(k){return '- '+k+': anomalies='+equipMap[k].anomalies+' critiques='+equipMap[k].critiques+' interventions='+equipMap[k].interventions+' alarmes='+equipMap[k].alarmes;}).join('\n');
+    var prompt='SANTÉ ÉQUIPEMENTS — PARC AFTISSAT\n\nInventaire équipements:\n'+(eqList||'Aucun équipement identifié')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nÉvaluation en JSON:\n{"resume":"<synthèse>","scores":[{"equipement":"<nom>","score":<0-100>,"details":"<détails>","actions":["<action>"]}],"alertes_urgentes":["<alerte>"],"budget_maintenance":<DH>,"prochain_cycle":"<description>"}';
+    var r=await this._callLLM(prompt,{system:'Expert maintenance industrielle, fiabilité équipements, analyse de vie. Score 100=parfait, 0=critique.',maxTokens:2500});
+    return this._parseAIJSON(r);
+  },
+
   _floatingOpen:false,
   _toggleFloatingPanel(){
     this._floatingOpen=!this._floatingOpen;
@@ -6050,6 +6094,20 @@ function renderDashboard(el){
       </div>
       <div id="dashPredictiveResult" style="font-size:12px;color:var(--text-faint);">Analyse prédictive basée sur l'historique des anomalies, interventions et alarmes du parc.</div>
     </div>` : ''}
+    ${GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #0ea5e9;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🌬️ Performance Météo IA</h3>
+        <button class="btn btn-sm" id="dashWeatherPerfBtn" style="background:linear-gradient(135deg,#0ea5e9,#06b6d4);color:white;border:none;">🌬️ Analyser vent vs production</button>
+      </div>
+      <div id="dashWeatherPerfResult" style="font-size:12px;color:var(--text-faint);">Compare vent réel (Open-Meteo) avec production historique — détection sous-performance.</div>
+    </div>` : ''}
+    ${GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #84cc16;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">💚 Santé Équipements IA</h3>
+        <button class="btn btn-sm" id="dashHealthScoreBtn" style="background:linear-gradient(135deg,#84cc16,#65a30d);color:white;border:none;">💚 Évaluer santé</button>
+      </div>
+      <div id="dashHealthScoreResult" style="font-size:12px;color:var(--text-faint);">Score de santé par équipement basé sur anomalies, interventions et alarmes.</div>
+    </div>` : ''}
     `;
     document.getElementById('dashStockPdf').onclick = ()=>exportStockReportPdf(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
     document.getElementById('dashStockWord').onclick = ()=>exportStockReportWord(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
@@ -6114,6 +6172,46 @@ function renderDashboard(el){
         });
       }
       if(data.budget_total) h+='<div style="margin-top:8px;padding:6px 10px;background:rgba(236,72,153,.08);border-radius:6px;font-size:12px;font-weight:600;">💰 Budget prévisionnel: '+data.budget_total.toLocaleString('fr-FR')+' DH</div>';
+      el.innerHTML=h;
+    };
+    const dashWeatherPerf=document.getElementById('dashWeatherPerfBtn');
+    if(dashWeatherPerf) dashWeatherPerf.onclick=async()=>{
+      const el=document.getElementById('dashWeatherPerfResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse vent vs production…';
+      const data=await GEEM_AI.aiWeatherPerformance();
+      if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse météo indisponible</span>';return;}
+      let h='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #0ea5e9;font-size:12px;margin-bottom:8px;">'+esc(data.resume||'')+'</div>';
+      h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-bottom:8px;">';
+      if(data.vent_moyen) h+='<div style="text-align:center;padding:8px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:18px;font-weight:700;color:#0ea5e9;">'+data.vent_moyen+' km/h</div><div style="font-size:9px;color:var(--text-faint);">Vent moyen</div></div>';
+      if(data.production_attendue) h+='<div style="text-align:center;padding:8px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:18px;font-weight:700;color:#0ea5e9;">'+data.production_attendue+' MW</div><div style="font-size:9px;color:var(--text-faint);">Attendue</div></div>';
+      if(data.production_reelle) h+='<div style="text-align:center;padding:8px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:18px;font-weight:700;color:var(--brand-green);">'+data.production_reelle+' MW</div><div style="font-size:9px;color:var(--text-faint);">Réelle</div></div>';
+      if(data.ecart_pct!==undefined) h+='<div style="text-align:center;padding:8px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:18px;font-weight:700;color:'+(data.ecart_pct<0?'var(--accent-red)':'var(--brand-green)')+';">'+(data.ecart_pct>0?'+':'')+data.ecart_pct+'%</div><div style="font-size:9px;color:var(--text-faint);">Écart</div></div>';
+      h+='</div>';
+      if(data.cause_ecart) h+='<div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;"><strong>Cause:</strong> '+esc(data.cause_ecart)+'</div>';
+      if(data.recommandations&&data.recommandations.length>0) h+='<div style="font-size:11px;"><strong>💡 Recommandations:</strong><br>'+data.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
+      if(data.pertes_estimees) h+='<div style="margin-top:6px;padding:6px 10px;background:rgba(14,165,233,.08);border-radius:6px;font-size:12px;font-weight:600;">⚡ Pertes estimées: '+Number(data.pertes_estimees).toLocaleString('fr-FR')+' DH</div>';
+      el.innerHTML=h;
+    };
+    const dashHealthScore=document.getElementById('dashHealthScoreBtn');
+    if(dashHealthScore) dashHealthScore.onclick=async()=>{
+      const el=document.getElementById('dashHealthScoreResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Calcul scores santé…';
+      const data=await GEEM_AI.aiEquipmentHealth();
+      if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse santé indisponible</span>';return;}
+      let h='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #84cc16;font-size:12px;margin-bottom:8px;">'+esc(data.resume||'')+'</div>';
+      if(data.scores&&data.scores.length>0){
+        data.scores.forEach(function(s){
+          var sc=s.score>=80?'var(--brand-green)':s.score>=50?'var(--accent-amber)':'var(--accent-red)';
+          var pct=Math.min(100,Math.max(0,s.score));
+          h+='<div style="padding:6px 8px;margin-bottom:4px;border-radius:6px;background:var(--bg-raised);border-left:3px solid '+sc+';">';
+          h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;"><strong style="font-size:11px;">'+esc(s.equipement||'')+'</strong><span style="font-size:12px;font-weight:700;color:'+sc+';">'+s.score+'%</span></div>';
+          h+='<div style="height:4px;background:var(--bg-main);border-radius:2px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:'+sc+';border-radius:2px;"></div></div>';
+          if(s.details) h+='<div style="font-size:10px;color:var(--text-faint);margin-top:3px;">'+esc(s.details)+'</div>';
+          h+='</div>';
+        });
+      }
+      if(data.alertes_urgentes&&data.alertes_urgentes.length>0) h+='<div style="margin-top:6px;padding:6px;background:rgba(239,68,68,.06);border-radius:4px;font-size:11px;color:var(--accent-red);"><strong>🚨 Alertes:</strong> '+data.alertes_urgentes.map(function(a){return esc(a);}).join(', ')+'</div>';
+      if(data.budget_maintenance) h+='<div style="margin-top:6px;padding:6px 10px;background:rgba(132,204,22,.08);border-radius:6px;font-size:12px;font-weight:600;">💰 Budget maintenance: '+Number(data.budget_maintenance).toLocaleString('fr-FR')+' DH</div>';
       el.innerHTML=h;
     };
     // AI Insights — maintenant que le DOM est peuplé
