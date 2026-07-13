@@ -5723,6 +5723,7 @@ const NAV = [
   {key:'workflow',            label:'Workflow Center',        icon:ICONS.flow,       color:ICONS.c_cyan,   badge:()=>{return (DB.permits||[]).filter(p=>p.statut==='Actif').length||null;}},
   {key:'audit',               label:'Audit Center',           icon:ICONS.audit,      color:ICONS.c_slate,  badge:null},
   {key:'selfEvolve',          label:'SelfEvolve AI',          icon:ICONS.cpu,        color:ICONS.c_purple, badge:()=>{return GEEM_SelfEvolve._pendingProposals.length||null;}},
+  {key:'knowledge',           label:'Base de Connaissances',  icon:ICONS.book,       color:ICONS.c_teal,   badge:()=>{return GEEM_Knowledge._kb.length||null;}},
 ];
 
 function renderSidebar(){
@@ -5838,7 +5839,7 @@ function renderAll(){
 function renderTopbar(){
   const el = document.getElementById('topbar');
   if(window.__topbarOutsideClick) document.removeEventListener('click', window.__topbarOutsideClick);
-  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres', ai:'Assistant IA — Copilot Maintenance', integrations:'Hub d\'Intégrations', live:'Supervision Temps Réel', vision:'Vision IA — Analyse Photos', reports:'Rapports Automatiques', exec:'Tableau de Bord Exécutif', predictive:'Maintenance Prédictive', iot:'IoT Center — Capteurs', energy:'Energy Management', risk:'Risk Management — AMDEC', knowledge:'Knowledge Center', workflow:'Workflow Center', audit:'Audit Center', selfEvolve:'SelfEvolve AI — Auto-Apprentissage'};
+  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres', ai:'Assistant IA — Copilot Maintenance', integrations:'Hub d\'Intégrations', live:'Supervision Temps Réel', vision:'Vision IA — Analyse Photos', reports:'Rapports Automatiques', exec:'Tableau de Bord Exécutif', predictive:'Maintenance Prédictive', iot:'IoT Center — Capteurs', energy:'Energy Management', risk:'Risk Management — AMDEC', knowledge:'Base de Connaissances — Knowledge Center', workflow:'Workflow Center', audit:'Audit Center', selfEvolve:'SelfEvolve AI — Auto-Apprentissage'};
   const now = new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
   el.innerHTML = `
     <div>
@@ -6183,12 +6184,146 @@ function renderContent(){
     if(btn) btn.onclick=()=>GEEM_SelfEvolve._generateAndShowSuggestions();
     return;
   }
+  if(route==='knowledge'){
+    el.innerHTML=renderKnowledgeDashboard();
+    return;
+  }
   if(MODULES[route]) return renderModuleList(el, route);
 }
 
 /* =========================================================================
+   KNOWLEDGE DASHBOARD — Base de Connaissances
+========================================================================== */
+function renderKnowledgeDashboard(){
+  var kb = GEEM_Knowledge;
+  kb._load();
+  var stats = kb.getStats();
+  var recentKB = kb._kb.slice().sort(function(a,b){
+    return (b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||'');
+  }).slice(0,20);
+
+  var h = [];
+  h.push('<div class="panel" style="margin-bottom:16px;">');
+  h.push('<h3 style="margin:0 0 14px;font-size:15px;">📚 Base de Connaissances Évolutif</h3>');
+
+  // Stats row
+  h.push('<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px;">');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--brand-blue);">'+stats.total+'</div><div style="font-size:10px;color:var(--text-faint);">Total entrées</div></div>');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#10b981;">'+stats.byValidation.validated+'</div><div style="font-size:10px;color:var(--text-faint);">Validées</div></div>');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#f59e0b;">'+(stats.byValidation.unvalidated+stats.byValidation.partial)+'</div><div style="font-size:10px;color:var(--text-faint);">En attente</div></div>');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--accent);">'+stats.avgConfidence+'%</div><div style="font-size:10px;color:var(--text-faint);">Confiance moy.</div></div>');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--accent-purple);">'+stats.totalFeedback+'</div><div style="font-size:10px;color:var(--text-faint);">Feedbacks</div></div>');
+  h.push('</div>');
+
+  // Category breakdown + Source breakdown side by side
+  var catColors = {failure:'#ef4444',procedure:'#3b82f6',specification:'#8b5cf6',safety:'#f59e0b',predictive:'#10b981',visual:'#ec4899',feedback:'#06b6d4',standard:'#6366f1',bulletin:'#f97316',forum:'#64748b',weather:'#14b8a6',news:'#a855f7'};
+  h.push('<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">');
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;">');
+  h.push('<strong style="font-size:12px;">Par Catégorie</strong><div style="margin-top:6px;">');
+  Object.keys(stats.byCategory).sort(function(a,b){return stats.byCategory[b]-stats.byCategory[a];}).forEach(function(cat){
+    var count = stats.byCategory[cat];
+    var pct = stats.total > 0 ? Math.round(count/stats.total*100) : 0;
+    var color = catColors[cat] || 'var(--text-faint)';
+    h.push('<div style="display:flex;align-items:center;gap:6px;margin:3px 0;font-size:11px;"><span style="width:8px;height:8px;border-radius:50%;background:'+color+';display:inline-block;"></span><span style="flex:1;">'+esc(cat)+'</span><strong>'+count+'</strong><span style="color:var(--text-faint);">'+pct+'%</span></div>');
+  });
+  h.push('</div></div>');
+
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;">');
+  h.push('<strong style="font-size:12px;">Par Source</strong><div style="margin-top:6px;">');
+  var srcColors = {gmao:'#3b82f6',manual:'#8b5cf6',internet:'#f59e0b',photo:'#ec4899',technician:'#10b981',supervisor:'#06b6d4',scada:'#ef4444',iot:'#f97316',standard:'#6366f1',bulletin:'#a855f7',forum:'#64748b',weather:'#14b8a6',news:'#f43f5e',ai:'#64748b'};
+  Object.keys(stats.bySource).sort(function(a,b){return stats.bySource[b]-stats.bySource[a];}).forEach(function(src){
+    var count = stats.bySource[src];
+    var color = srcColors[src] || 'var(--text-faint)';
+    h.push('<div style="display:flex;align-items:center;gap:6px;margin:3px 0;font-size:11px;"><span style="width:8px;height:8px;border-radius:50%;background:'+color+';display:inline-block;"></span><span style="flex:1;">'+esc(src)+'</span><strong>'+count+'</strong></div>');
+  });
+  h.push('</div></div>');
+  h.push('</div>');
+
+  // Confidence heatmap
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;margin-bottom:14px;">');
+  h.push('<strong style="font-size:12px;">Distribution de Confiance</strong><div style="display:flex;gap:2px;margin-top:6px;">');
+  var confBuckets = [0,0,0,0,0,0,0,0,0,0];
+  kb._kb.forEach(function(k){
+    var bucket = Math.min(9, Math.floor(k.confidence/10));
+    confBuckets[bucket]++;
+  });
+  var maxBucket = Math.max.apply(null,confBuckets)||1;
+  confBuckets.forEach(function(count,i){
+    var pct = Math.round(count/maxBucket*100);
+    var hue = i*12;
+    h.push('<div style="flex:1;display:flex;flex-direction:column;align-items:center;"><div style="width:100%;height:40px;background:hsl('+hue+',70%,45%);opacity:'+(0.3+pct/100*0.7)+';border-radius:3px;"></div><div style="font-size:8px;color:var(--text-faint);margin-top:2px;">'+(i*10)+'-'+((i+1)*10)+'%</div><div style="font-size:8px;">'+count+'</div></div>');
+  });
+  h.push('</div></div>');
+
+  // Validation progress
+  h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;margin-bottom:14px;">');
+  h.push('<strong style="font-size:12px;">Progression de Validation</strong><div style="margin-top:6px;">');
+  var valBar = '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--bg-panel);">';
+  valBar += '<div style="width:'+stats.validatedPct+'%;background:#10b981;"></div>';
+  valBar += '<div style="width:'+Math.round((stats.byValidation.partial/(stats.total||1))*100)+'%;background:#f59e0b;"></div>';
+  valBar += '<div style="flex:1;background:var(--bg-panel);"></div>';
+  valBar += '</div>';
+  h.push(valBar);
+  h.push('<div style="display:flex;gap:12px;margin-top:4px;font-size:10px;"><span>Validées: '+stats.validatedPct+'%</span><span>Partielles: '+Math.round((stats.byValidation.partial/(stats.total||1))*100)+'%</span><span>En attente: '+Math.round((stats.byValidation.unvalidated/(stats.total||1))*100)+'%</span></div>');
+  h.push('</div></div>');
+
+  // Actions
+  h.push('<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">');
+  h.push('<button class="btn btn-sm btn-primary" onclick="GEEM_Knowledge.ingestAllSources();setTimeout(function(){renderContent();},500);" style="font-size:11px;">📥 Ré-importer GMAO</button>');
+  h.push('<button class="btn btn-sm" onclick="GEEM_Knowledge.ingestFromInternet().then(function(){renderContent();});" style="font-size:11px;background:rgba(245,158,11,.1);color:var(--accent-amber);border:1px solid rgba(245,158,11,.3);">🌐 Importer Internet</button>');
+  h.push('<button class="btn btn-sm" onclick="var q=prompt(\'Rechercher dans la base de connaissances:\');if(q){var r=GEEM_Knowledge.search(q,{maxResults:10});alert(r.map(function(x,i){return (i+1)+\'. [\'+x.entry.category+\'] \'+x.entry.title+\' (\'\'+x.entry.confidence+\'%)\';}).join(\'\\n\'));}" style="font-size:11px;background:rgba(14,148,136,.1);color:var(--accent-teal);border:1px solid rgba(14,148,136,.3);">🔍 Rechercher</button>');
+  h.push('<button class="btn btn-sm" onclick="var data=JSON.stringify(GEEM_Knowledge._kb);var blob=new Blob([data],{type:\'application/json\'});var a=document.createElement(\'a\');a.href=URL.createObjectURL(blob);a.download=\'knowledge_base_backup.json\';a.click();" style="font-size:11px;background:rgba(139,92,246,.1);color:var(--accent-purple);border:1px solid rgba(139,92,246,.3);">💾 Exporter KB</button>');
+  h.push('</div>');
+
+  // Top equipment
+  if(stats.topEquipment.length > 0){
+    h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;margin-bottom:14px;">');
+    h.push('<strong style="font-size:12px;">Équipements les plus documentés</strong><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">');
+    stats.topEquipment.forEach(function(eq){
+      h.push('<span style="padding:3px 8px;background:var(--bg-panel);border-radius:4px;font-size:10px;">'+esc(eq[0])+' ('+eq[1]+')</span>');
+    });
+    h.push('</div></div>');
+  }
+
+  // Recent entries
+  h.push('<div style="margin-bottom:14px;"><strong style="font-size:12px;">Entrées Récentes</strong></div>');
+  recentKB.slice(0,10).forEach(function(k){
+    var statusIcon = k.validationStatus==='validated'?'✅':k.validationStatus==='partial'?'⚠️':k.validationStatus==='deprecated'?'🗑️':'📋';
+    var catColor = catColors[k.category] || 'var(--text-faint)';
+    h.push('<div style="padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;margin-bottom:6px;">');
+    h.push('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">');
+    h.push('<div style="display:flex;align-items:center;gap:6px;"><span style="padding:1px 5px;border-radius:3px;font-size:9px;background:'+catColor+'20;color:'+catColor+';">'+k.category+'</span><strong style="font-size:11px;">'+statusIcon+' '+esc(k.title.substring(0,80))+'</strong></div>');
+    h.push('<span style="font-size:10px;color:var(--text-faint);">'+k.confidence+'%</span></div>');
+    h.push('<div style="font-size:10px;color:var(--text-muted);margin-bottom:4px;">'+esc(k.content.substring(0,150))+(k.content.length>150?'...':'')+'</div>');
+    h.push('<div style="display:flex;gap:8px;font-size:9px;color:var(--text-faint);">');
+    h.push('<span>Sources: '+k.sources.length+'</span>');
+    h.push('<span>v'+k.currentVersion+'</span>');
+    h.push('<span>'+k.createdBy+'</span>');
+    if(k.metadata.equipment) h.push('<span>'+esc(k.metadata.equipment)+'</span>');
+    h.push('<span>'+esc((k.createdAt||'').substring(0,10))+'</span>');
+    h.push('<button onclick="GEEM_Knowledge.addFeedback({knowledgeId:\''+k.id+'\',type:\'validation\',rating:5,confidence:80,author:\'Validateur\',authorRole:\'supervisor\'});renderContent();" style="background:none;border:none;color:#10b981;cursor:pointer;font-size:9px;padding:0;">✅ Valider</button>');
+    h.push('</div></div>');
+  });
+
+  // Feedback list
+  if(kb._feedback.length > 0){
+    h.push('<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-line);"><strong style="font-size:12px;">Feedback Récent</strong></div>');
+    kb._feedback.slice(-5).reverse().forEach(function(fb){
+      h.push('<div style="padding:6px 8px;margin-top:4px;background:var(--bg-raised);border-radius:4px;font-size:10px;">');
+      h.push('<strong>'+esc(fb.author)+'</strong> <span style="color:var(--text-faint);">'+fb.type+'</span> ');
+      if(fb.rating) h.push('★'.repeat(fb.rating));
+      if(fb.comment) h.push('<br>'+esc(fb.comment.substring(0,150)));
+      h.push('</div>');
+    });
+  }
+
+  h.push('</div>');
+  return h.join('');
+}
+
+/* =========================================================================
    TABLEAU DE BORD
-========================================================================= */
+========================================================================== */
 function renderDashboard(el){
   // Poste filter for per-poste dashboard view
   const selectedPoste = (window.__dashPosteFilter || '');
@@ -16094,6 +16229,784 @@ renderContent = function(){
 ========================================================================== */
 
 /* =========================================================================
+   GEEM_KNOWLEDGE — Base de Connaissances Évolutif
+   Système d'apprentissage continu avec validation multi-sources,
+   versionnage complet, traçabilité et rollback.
+   Apprend de: GMAO, manuels OEM, internet, photos, feedback humain.
+   ========================================================================= */
+const GEEM_Knowledge = {
+  _version: '2.0.0',
+  _kb: [],               // Knowledge entries
+  _feedback: [],         // User feedback
+  _index: null,          // Search index (rebuilt on load)
+  _indexTS: 0,
+  _stats: null,
+  _initialized: false,
+
+  /* ══════════════════════════════════════════════════════════════════
+     SCHEMA — Knowledge Entry
+     ══════════════════════════════════════════════════════════════════
+     {
+       id: string,
+       category: 'failure'|'procedure'|'specification'|'safety'|'predictive'|'visual'|'feedback'|'standard'|'bulletin'|'forum'|'weather'|'news',
+       subcategory: string,           // e.g. 'gearbox', 'pitch_system', 'transformer_225kv'
+       title: string,
+       content: string,               // Main knowledge text
+       tags: string[],                // Searchable tags
+       sources: [{
+         type: 'gmao'|'manual'|'internet'|'photo'|'technician'|'supervisor'|'scada'|'iot'|'standard'|'bulletin'|'forum'|'weather'|'news',
+         name: string,                // e.g. 'WorkOrder-WO-2024-0847', 'IEC-60076-1', 'Technicien:Ahmed'
+         url: string|null,
+         confidence: number(0-100),
+         date: string(ISO),
+         validated: boolean,
+         validatedBy: string|null
+       }],
+       confidence: number(0-100),     // Overall confidence (weighted avg of sources)
+       validationStatus: 'unvalidated'|'partial'|'validated'|'disputed'|'deprecated',
+       validatedBy: string|null,
+       validatedAt: string|null,
+       versions: [{                   // Version history
+         version: number,
+         content: string,
+         confidence: number,
+         changedBy: string,
+         changedAt: string,
+         reason: string
+       }],
+       currentVersion: number,
+       relatedIds: string[],          // Links to other KB entries
+       metadata: {                    // Contextual data
+         equipment: string|null,      // e.g. 'AST-SG-01', 'Trafo-01'
+         manufacturer: string|null,   // e.g. 'Siemens Gamesa'
+         model: string|null,          // e.g. 'SG 3.6-130'
+         faultCode: string|null,      // SCADA fault code
+         alarmId: string|null,
+         workOrderId: string|null,
+         anomalyId: string|null,
+         photoId: string|null,
+         impactLevel: 'low'|'medium'|'high'|'critical',
+         frequency: number,           // Times this knowledge has been referenced
+         lastReferenced: string|null
+       },
+       createdAt: string(ISO),
+       updatedAt: string(ISO),
+       createdBy: string              // 'system'|'technician'|'supervisor'|'ai'
+     }
+     ══════════════════════════════════════════════════════════════════ */
+
+  _storageKey: 'geem_knowledge_base',
+  _feedbackKey: 'geem_knowledge_feedback',
+  _minConfidenceToStore: 30,
+  _minSourcesToValidate: 2,
+  _confidenceThreshold: 60,
+
+  /* ══════════════════════════════════════════════════════════════════
+     1. PERSISTENCE
+     ══════════════════════════════════════════════════════════════════ */
+  _load(){
+    try{ this._kb = JSON.parse(localStorage.getItem(this._storageKey)) || []; }catch(e){ this._kb = []; }
+    try{ this._feedback = JSON.parse(localStorage.getItem(this._feedbackKey)) || []; }catch(e){ this._feedback = []; }
+  },
+  _save(){
+    try{ localStorage.setItem(this._storageKey, JSON.stringify(this._kb)); }catch(e){}
+    try{ localStorage.setItem(this._feedbackKey, JSON.stringify(this._feedback)); }catch(e){}
+    this._index = null;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     2. KNOWLEDGE CRUD
+     ══════════════════════════════════════════════════════════════════ */
+  _uid(){ return 'KB-'+Date.now().toString(36)+'-'+Math.random().toString(36).substr(2,6); },
+
+  addKnowledge(entry){
+    if(!this._kb.length) this._load();
+    if(!entry.content || entry.content.length < 10) return null;
+    if(this._computeConfidence(entry.sources) < this._minConfidenceToStore) return null;
+    // Check for duplicate
+    var existing = this._findSimilar(entry.title, entry.category, entry.subcategory);
+    if(existing){
+      return this._mergeKnowledge(existing, entry);
+    }
+    var now = new Date().toISOString();
+    var kb = {
+      id: this._uid(),
+      category: entry.category || 'procedure',
+      subcategory: entry.subcategory || '',
+      title: entry.title || 'Sans titre',
+      content: entry.content,
+      tags: entry.tags || [],
+      sources: entry.sources || [],
+      confidence: this._computeConfidence(entry.sources || []),
+      validationStatus: 'unvalidated',
+      validatedBy: null,
+      validatedAt: null,
+      versions: [{version:1, content:entry.content, confidence:this._computeConfidence(entry.sources||[]), changedBy:entry.createdBy||'system', changedAt:now, reason:'Création initiale'}],
+      currentVersion: 1,
+      relatedIds: entry.relatedIds || [],
+      metadata: entry.metadata || {},
+      createdAt: now,
+      updatedAt: now,
+      createdBy: entry.createdBy || 'system'
+    };
+    this._kb.push(kb);
+    this._save();
+    return kb;
+  },
+
+  updateKnowledge(id, newContent, reason, changedBy){
+    var entry = this.getById(id);
+    if(!entry) return null;
+    var now = new Date().toISOString();
+    entry.versions.push({
+      version: entry.currentVersion + 1,
+      content: newContent,
+      confidence: entry.confidence,
+      changedBy: changedBy || 'system',
+      changedAt: now,
+      reason: reason || 'Mise à jour'
+    });
+    entry.currentVersion++;
+    entry.content = newContent;
+    entry.updatedAt = now;
+    this._save();
+    return entry;
+  },
+
+  rollbackKnowledge(id, toVersion){
+    var entry = this.getById(id);
+    if(!entry) return false;
+    var target = entry.versions.find(function(v){return v.version===toVersion;});
+    if(!target) return false;
+    var now = new Date().toISOString();
+    entry.versions.push({
+      version: entry.currentVersion + 1,
+      content: target.content,
+      confidence: target.confidence,
+      changedBy: 'rollback',
+      changedAt: now,
+      reason: 'Rollback vers version '+toVersion
+    });
+    entry.currentVersion++;
+    entry.content = target.content;
+    entry.confidence = target.confidence;
+    entry.updatedAt = now;
+    this._save();
+    return true;
+  },
+
+  deprecateKnowledge(id, reason, by){
+    var entry = this.getById(id);
+    if(!entry) return false;
+    entry.validationStatus = 'deprecated';
+    entry.updatedAt = new Date().toISOString();
+    this.updateKnowledge(id, entry.content, 'Déprécié: '+reason, by);
+    this._save();
+    return true;
+  },
+
+  getById(id){
+    if(!this._kb.length) this._load();
+    return this._kb.find(function(k){return k.id===id;}) || null;
+  },
+
+  getByCategory(cat){
+    if(!this._kb.length) this._load();
+    return this._kb.filter(function(k){return k.category===cat && k.validationStatus!=='deprecated';});
+  },
+
+  getByEquipment(equip){
+    if(!this._kb.length) this._load();
+    var lower = (equip||'').toLowerCase();
+    return this._kb.filter(function(k){
+      return k.validationStatus!=='deprecated' && (
+        (k.metadata.equipment||'').toLowerCase().indexOf(lower)>=0 ||
+        (k.subcategory||'').toLowerCase().indexOf(lower)>=0 ||
+        (k.title||'').toLowerCase().indexOf(lower)>=0
+      );
+    });
+  },
+
+  getByManufacturer(mfr){
+    if(!this._kb.length) this._load();
+    var lower = (mfr||'').toLowerCase();
+    return this._kb.filter(function(k){
+      return k.validationStatus!=='deprecated' && (k.metadata.manufacturer||'').toLowerCase().indexOf(lower)>=0;
+    });
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     3. SIMILARITY & MERGE
+     ══════════════════════════════════════════════════════════════════ */
+  _findSimilar(title, category, subcategory){
+    var lower = (title||'').toLowerCase();
+    return this._kb.find(function(k){
+      if(k.category !== category) return false;
+      if(k.validationStatus === 'deprecated') return false;
+      var kTitle = (k.title||'').toLowerCase();
+      if(kTitle === lower) return true;
+      if(kTitle.indexOf(lower) >= 0 || lower.indexOf(kTitle) >= 0) return true;
+      if(subcategory && k.subcategory === subcategory){
+        var words = lower.split(/\s+/).filter(function(w){return w.length>3;});
+        var matches = words.filter(function(w){return kTitle.indexOf(w)>=0;});
+        if(matches.length >= Math.ceil(words.length * 0.6)) return true;
+      }
+      return false;
+    }) || null;
+  },
+
+  _mergeKnowledge(existing, newEntry){
+    var now = new Date().toISOString();
+    // Merge sources
+    (newEntry.sources||[]).forEach(function(s){
+      var dup = existing.sources.find(function(es){return es.type===s.type && es.name===s.name;});
+      if(!dup){
+        existing.sources.push(s);
+      } else if(s.confidence > dup.confidence){
+        dup.confidence = s.confidence;
+        dup.validated = s.validated;
+      }
+    });
+    // Merge tags
+    (newEntry.tags||[]).forEach(function(t){
+      if(existing.tags.indexOf(t)<0) existing.tags.push(t);
+    });
+    // Update confidence
+    existing.confidence = this._computeConfidence(existing.sources);
+    // If new content is richer, append it
+    if(newEntry.content && newEntry.content.length > existing.content.length * 0.8){
+      var mergedContent = existing.content + '\n\n[Complément '+now.substring(0,10)+']\n' + newEntry.content;
+      this.updateKnowledge(existing.id, mergedContent, 'Fusion de sources multiples', 'system');
+    }
+    existing.updatedAt = now;
+    existing.metadata.frequency = (existing.metadata.frequency||0) + 1;
+    existing.metadata.lastReferenced = now;
+    this._save();
+    return existing;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     4. CONFIDENCE SCORING
+     ══════════════════════════════════════════════════════════════════ */
+  _computeConfidence(sources){
+    if(!sources || sources.length === 0) return 0;
+    var weights = {gmao:1.2, manual:1.5, standard:1.6, supervisor:1.4, technician:1.0, scada:1.1, iot:1.1, internet:0.7, photo:0.8, bulletin:1.3, forum:0.5, weather:0.6, news:0.6, ai:0.4};
+    var totalWeight = 0;
+    var weightedSum = 0;
+    sources.forEach(function(s){
+      var w = weights[s.type] || 1.0;
+      if(s.validated) w *= 1.3;
+      totalWeight += w;
+      weightedSum += (s.confidence || 50) * w;
+    });
+    var base = totalWeight > 0 ? weightedSum / totalWeight : 0;
+    // Bonus for multiple independent sources
+    var uniqueTypes = {};
+    sources.forEach(function(s){uniqueTypes[s.type]=1;});
+    var diversity = Object.keys(uniqueTypes).length;
+    if(diversity >= 3) base = Math.min(100, base * 1.15);
+    if(diversity >= 5) base = Math.min(100, base * 1.1);
+    return Math.round(Math.min(100, Math.max(0, base)));
+  },
+
+  _checkContradictions(sources){
+    if(!sources || sources.length < 2) return false;
+    var highConf = sources.filter(function(s){return s.confidence > 70;});
+    if(highConf.length < 2) return false;
+    // Simple contradiction check: if sources disagree on impact level
+    var impacts = {};
+    highConf.forEach(function(s){
+      if(s.impactLevel) impacts[s.impactLevel] = (impacts[s.impactLevel]||0) + 1;
+    });
+    var impactKeys = Object.keys(impacts);
+    return impactKeys.length > 1;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     5. SEARCH — Full-text + semantic matching
+     ══════════════════════════════════════════════════════════════════ */
+  search(query, opts){
+    if(!this._kb.length) this._load();
+    opts = opts || {};
+    var maxResults = opts.maxResults || 10;
+    var minConfidence = opts.minConfidence || 0;
+    var category = opts.category || null;
+    var lower = (query||'').toLowerCase();
+    var words = lower.split(/\s+/).filter(function(w){return w.length>2;});
+    var self = this;
+    var results = [];
+    this._kb.forEach(function(k){
+      if(k.validationStatus === 'deprecated') return;
+      if(category && k.category !== category) return;
+      if(k.confidence < minConfidence) return;
+      var score = 0;
+      var titleLower = (k.title||'').toLowerCase();
+      var contentLower = (k.content||'').toLowerCase();
+      var tagsLower = (k.tags||[]).join(' ').toLowerCase();
+      var subLower = (k.subcategory||'').toLowerCase();
+      var equipLower = (k.metadata.equipment||'').toLowerCase();
+      words.forEach(function(w){
+        if(titleLower.indexOf(w) >= 0) score += 5;
+        if(subLower.indexOf(w) >= 0) score += 4;
+        if(equipLower.indexOf(w) >= 0) score += 3;
+        if(tagsLower.indexOf(w) >= 0) score += 3;
+        if(contentLower.indexOf(w) >= 0) score += 1;
+      });
+      // Boost validated entries
+      if(k.validationStatus === 'validated') score *= 1.5;
+      else if(k.validationStatus === 'partial') score *= 1.2;
+      // Boost by confidence
+      score *= (k.confidence / 100);
+      // Boost frequently referenced
+      score *= Math.min(2, 1 + (k.metadata.frequency||0) * 0.05);
+      if(score > 0) results.push({entry:k, score:score});
+    });
+    results.sort(function(a,b){return b.score - a.score;});
+    return results.slice(0, maxResults);
+  },
+
+  findSimilarFailures(faultDescription, equipment){
+    var results = this.search(faultDescription, {category:'failure', maxResults:5});
+    if(equipment){
+      var equipResults = this.getByEquipment(equipment);
+      equipResults.forEach(function(k){
+        var existing = results.find(function(r){return r.entry.id===k.id;});
+        if(!existing) results.push({entry:k, score:2});
+      });
+    }
+    results.sort(function(a,b){return b.score - a.score;});
+    return results.slice(0, 8);
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     6. INGESTION ENGINE — Auto-learn from GMAO data
+     ══════════════════════════════════════════════════════════════════ */
+  ingestFromWorkOrders(){
+    var orders = DB.interventions || [];
+    var count = 0;
+    var self = this;
+    orders.forEach(function(wo){
+      if(!wo.description && !wo.travauxRealises) return;
+      var content = (wo.description||'') + '\n' + (wo.travauxRealises||'');
+      if(content.trim().length < 20) return;
+      var entry = {
+        category: wo.type === 'Corrective' ? 'failure' : 'procedure',
+        subcategory: (wo.equipement||'').toLowerCase().replace(/\s+/g,'_'),
+        title: (wo.type||'Intervention') + ': ' + (wo.equipement||wo.poste||'Équipement'),
+        content: content.trim(),
+        tags: [wo.type, wo.poste, wo.equipement, wo.statut].filter(Boolean),
+        sources: [{type:'gmao', name:'WO-'+(wo.id||wo.numero||'').substring(0,20), confidence:75, date:wo.date||wo.createdAt||new Date().toISOString(), validated:wo.statut==='Clôturée'}],
+        metadata: {equipment:wo.equipement, workOrderId:wo.id, impactLevel:wo.priorite==='Haute'?'high':'medium'},
+        createdBy: wo.technicien||'technician'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  ingestFromAnomalies(){
+    var anomalies = DB.anomalies || [];
+    var count = 0;
+    var self = this;
+    anomalies.forEach(function(a){
+      if(!a.description && !a.anomalie) return;
+      var content = (a.anomalie||'') + '\n' + (a.description||'');
+      if(a.cause) content += '\nCause: ' + a.cause;
+      if(a.resolution) content += '\nRésolution: ' + a.resolution;
+      if(content.trim().length < 15) return;
+      var entry = {
+        category: 'failure',
+        subcategory: (a.equipement||a.typeAnomalie||'').toLowerCase().replace(/\s+/g,'_'),
+        title: 'Anomalie ' + (a.gravite||'') + ': ' + (a.anomalie||a.typeAnomalie||'Non spécifié'),
+        content: content.trim(),
+        tags: [a.gravite, a.statut, a.typeAnomalie, a.equipement, a.poste].filter(Boolean),
+        sources: [{type:'gmao', name:'AN-'+(a.id||'').substring(0,15), confidence:70, date:a.date||a.createdAt||new Date().toISOString(), validated:a.statut==='Clôturée'}],
+        metadata: {equipment:a.equipement, anomalyId:a.id, faultCode:a.codeDefaut, impactLevel:(a.gravite==='Critique'||a.gravite==='Majeure')?'critical':'medium'},
+        createdBy: 'technician'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  ingestFromMaintenanceHistory(){
+    var history = DB.turbineMaintenance || [];
+    var count = 0;
+    var self = this;
+    history.forEach(function(h){
+      if(!h.description && !h.actions) return;
+      var content = (h.description||'') + '\n' + (h.actions||'');
+      if(content.trim().length < 20) return;
+      var entry = {
+        category: 'procedure',
+        subcategory: (h.typeMaintenance||'turbine').toLowerCase().replace(/\s+/g,'_'),
+        title: (h.typeMaintenance||'Maintenance') + ': ' + (h.turbine||h.equipment||'Turbine'),
+        content: content.trim(),
+        tags: [h.typeMaintenance, h.turbine, h.equipment, h.resultat].filter(Boolean),
+        sources: [{type:'gmao', name:'TM-'+(h.id||'').substring(0,15), confidence:72, date:h.date||new Date().toISOString(), validated:false}],
+        metadata: {equipment:h.turbine||h.equipment, impactLevel:'medium'},
+        createdBy: 'technician'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  ingestFromSCADA(){
+    var alarms = DB.alarms || [];
+    var count = 0;
+    var self = this;
+    alarms.forEach(function(a){
+      if(!a.message && !a.description) return;
+      var entry = {
+        category: 'failure',
+        subcategory: 'scada_alarm',
+        title: 'Alarme SCADA: ' + (a.code||a.point||'Inconnu'),
+        content: (a.message||a.description||'') + '\nSévérité: ' + (a.severity||a.niveau||'') + '\nDurée: ' + (a.duration||''),
+        tags: [a.code, a.severity, a.equipment, a.turbine].filter(Boolean),
+        sources: [{type:'scada', name:'Alarm-'+(a.id||a.code||'').substring(0,15), confidence:80, date:a.timestamp||a.date||new Date().toISOString(), validated:false}],
+        metadata: {equipment:a.equipment||a.turbine, alarmId:a.id, faultCode:a.code, impactLevel:a.severity==='Critical'?'critical':'medium'},
+        createdBy: 'system'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  ingestFromStock(){
+    var articles = DB.articles || [];
+    var movements = DB.mouvements || [];
+    var count = 0;
+    var self = this;
+    // High-usage articles = knowledge about common spare parts
+    var usageMap = {};
+    movements.forEach(function(m){
+      if(m.type === 'Sortie' || m.type === 'Utilisation'){
+        usageMap[m.articleId||m.article] = (usageMap[m.articleId||m.article]||0) + 1;
+      }
+    });
+    Object.keys(usageMap).forEach(function(articleId){
+      if(usageMap[articleId] < 3) return;
+      var article = articles.find(function(a){return a.id===articleId;});
+      if(!article) return;
+      var entry = {
+        category: 'procedure',
+        subcategory: 'spare_part',
+        title: 'Pièce fréquemment utilisée: ' + (article.nom||articleId),
+        content: 'Article ' + (article.nom||'') + ' (réf: ' + (article.reference||'') + ') utilisé ' + usageMap[articleId] + ' fois. Stock actuel: ' + (article.quantite||0) + ', Seuil alerte: ' + (article.seuilAlerte||0),
+        tags: ['spare_part', 'stock', article.categorie].filter(Boolean),
+        sources: [{type:'gmao', name:'Stock-'+articleId.substring(0,15), confidence:85, date:new Date().toISOString(), validated:false}],
+        metadata: {impactLevel:'low'},
+        createdBy: 'system'
+      };
+      self.addKnowledge(entry);
+      count++;
+    });
+    return count;
+  },
+
+  ingestFromVisites(){
+    var visites = DB.visites || [];
+    var count = 0;
+    var self = this;
+    visites.forEach(function(v){
+      if(!v.observations && !v.recommandations) return;
+      var content = (v.observations||'') + '\n' + (v.recommandations||'');
+      if(content.trim().length < 15) return;
+      var entry = {
+        category: 'procedure',
+        subcategory: 'inspection',
+        title: 'Inspection ' + (v.typeVisite||'') + ': ' + (v.poste||'Poste'),
+        content: content.trim(),
+        tags: [v.typeVisite, v.poste, v.statut].filter(Boolean),
+        sources: [{type:'technician', name:'Visite-'+(v.id||'').substring(0,15), confidence:68, date:v.date||new Date().toISOString(), validated:false}],
+        metadata: {equipment:v.poste, impactLevel:'low'},
+        createdBy: v.inspecteur||'technician'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  ingestFromDangers(){
+    var dangers = DB.dangers || [];
+    var count = 0;
+    var self = this;
+    dangers.forEach(function(d){
+      if(!d.description && !d.situation) return;
+      var entry = {
+        category: 'safety',
+        subcategory: 'danger',
+        title: 'Danger: ' + (d.situation||d.type||'Situation dangereuse'),
+        content: (d.description||d.situation||'') + '\nGravité: ' + (d.gravite||'') + '\nMesures: ' + (d.mesures||d.actionsCorrectives||''),
+        tags: ['safety', 'danger', d.gravite, d.poste].filter(Boolean),
+        sources: [{type:'technician', name:'Danger-'+(d.id||'').substring(0,15), confidence:70, date:d.date||new Date().toISOString(), validated:false}],
+        metadata: {equipment:d.poste, impactLevel:d.gravite==='Critique'?'critical':'high'},
+        createdBy: 'technician'
+      };
+      var result = self.addKnowledge(entry);
+      if(result) count++;
+    });
+    return count;
+  },
+
+  async ingestFromInternet(){
+    var count = 0;
+    var self = this;
+    // Search for recent bulletins and safety alerts
+    var queries = [
+      'Siemens Gamesa wind turbine service bulletin 2025 2026',
+      'GE Vernova Cypress wind turbine technical notice',
+      'IEC 61400 wind turbine maintenance standard update',
+      'wind turbine gearbox failure analysis recent',
+      'wind turbine pitch system bearing failure bulletin'
+    ];
+    for(var i=0;i<queries.length;i++){
+      try{
+        var results = await GEEM_WebSearch.search(queries[i], {maxResults:3});
+        results.forEach(function(r){
+          if(!r.snippet || r.snippet.length < 30) return;
+          var entry = {
+            category: 'bulletin',
+            subcategory: 'internet',
+            title: (r.title||'').substring(0,120),
+            content: r.snippet,
+            tags: ['internet', 'bulletin', 'external'],
+            sources: [{type:'internet', name:r.domain||'web', url:r.source, confidence:45, date:new Date().toISOString(), validated:false}],
+            metadata: {impactLevel:'medium'},
+            createdBy: 'ai'
+          };
+          self.addKnowledge(entry);
+          count++;
+        });
+      }catch(e){}
+    }
+    return count;
+  },
+
+  ingestAllSources(){
+    var results = {
+      workOrders: this.ingestFromWorkOrders(),
+      anomalies: this.ingestFromAnomalies(),
+      maintenanceHistory: this.ingestFromMaintenanceHistory(),
+      scada: this.ingestFromSCADA(),
+      stock: this.ingestFromStock(),
+      visites: this.ingestFromVisites(),
+      dangers: this.ingestFromDangers()
+    };
+    results.total = results.workOrders + results.anomalies + results.maintenanceHistory + results.scada + results.stock + results.visites + results.dangers;
+    return results;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     7. FEEDBACK SYSTEM
+     ══════════════════════════════════════════════════════════════════ */
+  addFeedback(feedback){
+    if(!this._feedback.length) this._load();
+    var fb = {
+      id: this._uid(),
+      knowledgeId: feedback.knowledgeId || null,
+      type: feedback.type || 'rating',      // 'rating'|'correction'|'validation'|'expert_comment'
+      rating: feedback.rating || null,       // 1-5 stars
+      comment: feedback.comment || '',
+      correctedContent: feedback.correctedContent || null,
+      author: feedback.author || 'Utilisateur',
+      authorRole: feedback.authorRole || 'technician', // 'technician'|'supervisor'|'expert'|'admin'
+      confidence: feedback.confidence || 50,
+      createdAt: new Date().toISOString()
+    };
+    this._feedback.push(fb);
+    // Apply to knowledge entry
+    if(fb.knowledgeId){
+      var entry = this.getById(fb.knowledgeId);
+      if(entry){
+        if(fb.type === 'validation'){
+          entry.sources.push({
+            type: fb.authorRole === 'supervisor' ? 'supervisor' : 'technician',
+            name: fb.author,
+            confidence: fb.confidence,
+            date: fb.createdAt,
+            validated: true,
+            validatedBy: fb.author
+          });
+          entry.confidence = this._computeConfidence(entry.sources);
+          if(entry.confidence >= this._confidenceThreshold && entry.sources.filter(function(s){return s.validated;}).length >= this._minSourcesToValidate){
+            entry.validationStatus = 'validated';
+            entry.validatedBy = fb.author;
+            entry.validatedAt = fb.createdAt;
+          } else {
+            entry.validationStatus = 'partial';
+          }
+        }
+        if(fb.type === 'correction' && fb.correctedContent){
+          this.updateKnowledge(fb.knowledgeId, fb.correctedContent, 'Correction par '+fb.author, fb.author);
+          entry.confidence = this._computeConfidence(entry.sources);
+        }
+        if(fb.type === 'rating'){
+          entry.metadata.frequency = (entry.metadata.frequency||0) + 1;
+          entry.metadata.lastReferenced = fb.createdAt;
+        }
+        if(fb.type === 'expert_comment'){
+          entry.sources.push({
+            type: 'technician',
+            name: 'Expert: '+fb.author,
+            confidence: fb.confidence,
+            date: fb.createdAt,
+            validated: false
+          });
+          entry.confidence = this._computeConfidence(entry.sources);
+        }
+        this._save();
+      }
+    }
+    return fb;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     8. CONTEXT BUILDER — For AI prompts
+     ══════════════════════════════════════════════════════════════════ */
+  buildContext(query, opts){
+    opts = opts || {};
+    var maxEntries = opts.maxEntries || 8;
+    var results = this.search(query, {maxResults: maxEntries, minConfidence: 20});
+    if(results.length === 0) return '';
+    var ctx = ['═══ BASE DE CONNAISSANCES INTERNES ═══'];
+    var self = this;
+    results.forEach(function(r,i){
+      var k = r.entry;
+      var statusIcon = k.validationStatus==='validated'?'✅':k.validationStatus==='partial'?'⚠️':k.validationStatus==='disputed'?'❌':'📋';
+      ctx.push((i+1)+'. '+statusIcon+' ['+k.category.toUpperCase()+'] '+k.title);
+      ctx.push('   Confiance: '+k.confidence+'% | Sources: '+k.sources.length+' | Statut: '+k.validationStatus);
+      ctx.push('   '+k.content.substring(0,300));
+      if(k.metadata.equipment) ctx.push('   Équipement: '+k.metadata.equipment);
+      if(k.metadata.manufacturer) ctx.push('   Constructeur: '+k.metadata.manufacturer);
+      ctx.push('');
+    });
+    return ctx.join('\n');
+  },
+
+  buildFailureContext(faultDescription, equipment){
+    var failureResults = this.findSimilarFailures(faultDescription, equipment);
+    var mfrResults = equipment ? this.getByManufacturer(equipment) : [];
+    var ctx = ['═══ ÉCHOUÉMENTS SIMILAIRES ═══'];
+    failureResults.forEach(function(r,i){
+      var k = r.entry;
+      ctx.push((i+1)+'. '+k.title+' (confiance: '+k.confidence+'%)');
+      ctx.push('   '+k.content.substring(0,250));
+      if(k.metadata.faultCode) ctx.push('   Code défaut: '+k.metadata.faultCode);
+      ctx.push('');
+    });
+    if(mfrResults.length > 0){
+      ctx.push('═══ CONNAISSANCES CONSTRUCTEUR ═══');
+      mfrResults.slice(0,3).forEach(function(k,i){
+        ctx.push((i+1)+'. '+k.title+' ('+k.confidence+'%)');
+        ctx.push('   '+k.content.substring(0,200));
+      });
+    }
+    return ctx.join('\n');
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     9. STATISTICS
+     ══════════════════════════════════════════════════════════════════ */
+  getStats(){
+    if(!this._kb.length) this._load();
+    var self = this;
+    var stats = {
+      total: this._kb.length,
+      byCategory: {},
+      byValidation: {unvalidated:0, partial:0, validated:0, disputed:0, deprecated:0},
+      bySource: {},
+      avgConfidence: 0,
+      totalFeedback: this._feedback.length,
+      validatedPct: 0,
+      topEquipment: {},
+      recentAdditions: 0
+    };
+    var weekAgo = Date.now() - 7*24*3600*1000;
+    var confSum = 0;
+    this._kb.forEach(function(k){
+      stats.byCategory[k.category] = (stats.byCategory[k.category]||0) + 1;
+      stats.byValidation[k.validationStatus] = (stats.byValidation[k.validationStatus]||0) + 1;
+      confSum += k.confidence;
+      if(k.createdAt && new Date(k.createdAt).getTime() > weekAgo) stats.recentAdditions++;
+      (k.sources||[]).forEach(function(s){
+        stats.bySource[s.type] = (stats.bySource[s.type]||0) + 1;
+      });
+      if(k.metadata.equipment){
+        stats.topEquipment[k.metadata.equipment] = (stats.topEquipment[k.metadata.equipment]||0) + 1;
+      }
+    });
+    stats.avgConfidence = this._kb.length > 0 ? Math.round(confSum / this._kb.length) : 0;
+    stats.validatedPct = this._kb.length > 0 ? Math.round((stats.byValidation.validated / this._kb.length) * 100) : 0;
+    stats.topEquipment = Object.entries(stats.topEquipment).sort(function(a,b){return b[1]-a[1];}).slice(0,10);
+    this._stats = stats;
+    return stats;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     10. VISUAL LEARNING — Photos, Thermal, Diagrams
+     ══════════════════════════════════════════════════════════════════ */
+  addPhotoKnowledge(analysisResult, photoId, context){
+    if(!analysisResult || !analysisResult.findings) return null;
+    var findings = analysisResult.findings;
+    var self = this;
+    var count = 0;
+    findings.forEach(function(f){
+      var entry = {
+        category: 'visual',
+        subcategory: (f.type||'photo_finding').toLowerCase().replace(/\s+/g,'_'),
+        title: 'Visuel: ' + (f.title||f.type||'Anomalie détectée'),
+        content: (f.description||f.detail||'') + '\nSévérité: ' + (f.severity||f.criticite||'') + '\nRecommandation: ' + (f.recommendation||f.action||''),
+        tags: ['visual', 'photo', f.type, f.severity, context.equipment].filter(Boolean),
+        sources: [{type:'photo', name:'Photo-'+(photoId||'').substring(0,15), confidence:f.confidence||60, date:new Date().toISOString(), validated:false}],
+        metadata: {
+          equipment: context.equipment,
+          photoId: photoId,
+          impactLevel: (f.severity==='Critique'||f.severity==='high')?'critical':'medium'
+        },
+        createdBy: 'ai'
+      };
+      self.addKnowledge(entry);
+      count++;
+    });
+    return count;
+  },
+
+  addDiagramKnowledge(diagramType, equipment, extractedData){
+    var entry = {
+      category: 'specification',
+      subcategory: 'diagram',
+      title: 'Schéma ' + diagramType + ': ' + equipment,
+      content: extractedData.description || JSON.stringify(extractedData).substring(0,500),
+      tags: ['diagram', diagramType, equipment],
+      sources: [{type:'photo', name:'Diagram-'+equipment, confidence:70, date:new Date().toISOString(), validated:false}],
+      metadata: {equipment:equipment, impactLevel:'low'},
+      createdBy: 'ai'
+    };
+    return this.addKnowledge(entry);
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     11. INIT
+     ══════════════════════════════════════════════════════════════════ */
+  init(){
+    this._load();
+    // Auto-ingest on first load if KB is empty
+    if(this._kb.length === 0){
+      try{ this.ingestAllSources(); }catch(e){}
+    }
+    this._initialized = true;
+  }
+};
+window.GEEM_Knowledge = GEEM_Knowledge;
+
+/* =========================================================================
    GEEM_SELFEVOLVE — Auto-Apprentissage et Auto-Développement
    Le système apprend de vos interactions et propose des améliorations.
    ⚠️ VOS DONNÉES SONT SACRÉES — l'IA ne peut JAMAIS les modifier.
@@ -16389,11 +17302,9 @@ const GEEM_SelfEvolve = {
     const patterns = this.analyzePatterns();
     const suggestions = [];
 
-    // Build document context
-    await GEEM_WebSearch.buildDocumentIndex();
-    const docIndex = GEEM_WebSearch._docIndex || [];
-    const docCount = docIndex.length;
-    const pdfDocs = docIndex.filter(d=>d.isPDF && d.textPreview);
+    // Knowledge Base stats
+    var kbStats = GEEM_Knowledge.getStats();
+    var unvalidatedCount = kbStats.byValidation.unvalidated + kbStats.byValidation.partial;
 
     // Suggest based on usage patterns
     const mostUsed = Object.entries(ld.moduleUsage).sort((a,b)=>b[1]-a[1]);
@@ -16407,15 +17318,38 @@ const GEEM_SelfEvolve = {
       });
     }
 
-    // Suggest based on frequent anomalies
+    // Suggest KB validation if many unvalidated entries
+    if(unvalidatedCount > 5){
+      suggestions.push({
+        title: 'Valider '+unvalidatedCount+' entrées de la base de connaissances',
+        description: kbStats.total+' entrées dont '+kbStats.byValidation.validated+' validées, '+unvalidatedCount+' en attente. Une validation améliore la fiabilité des réponses IA.',
+        type: 'improvement',
+        targetModule: 'knowledge',
+        risk: 'low'
+      });
+    }
+
+    // Suggest KB ingestion if stale
+    if(kbStats.total > 0 && kbStats.recentAdditions === 0){
+      suggestions.push({
+        title: 'Actualiser la base de connaissances',
+        description: 'Aucune nouvelle entrée cette semaine. Ré-importer les données GMAO pour maintenir la base à jour.',
+        type: 'improvement',
+        targetModule: 'knowledge',
+        risk: 'low'
+      });
+    }
+
+    // Suggest based on frequent anomalies — search KB + internet
     const topAnomaly = Object.entries(ld.frequentAnomalies).sort((a,b)=>b[1]-a[1]);
     if(topAnomaly.length > 0 && topAnomaly[0][1] > 3){
-      // Search internet for this anomaly type
+      var kbContext = GEEM_Knowledge.buildFailureContext(topAnomaly[0][0],'');
       var webContext = await GEEM_WebSearch.unifiedSearch(topAnomaly[0][0]+' maintenance procedure',{maxPerSource:2,includeDocs:true});
       var webSnippet = webContext.slice(0,3).map(function(r){return r.title+': '+r.snippet.substring(0,100);}).join('\n');
+      var kbSnippet = kbContext ? '\nBase interne: '+(kbContext.split('\n').slice(0,3).join(' | ')) : '';
       suggestions.push({
         title: 'Procédure pré-remplie pour "'+topAnomaly[0][0]+'"',
-        description: 'Type d\'anomalie le plus fréquent ('+topAnomaly[0][1]+' fois). Contexte internet:\n'+webSnippet,
+        description: 'Type d\'anomalie le plus fréquent ('+topAnomaly[0][1]+' fois).'+kbSnippet+'\nInternet: '+webSnippet,
         type: 'newFeature',
         targetModule: 'anomalies',
         risk: 'low'
@@ -16442,7 +17376,7 @@ const GEEM_SelfEvolve = {
     if(ld.aiInteractions > 5 && ld.aiHelpful/ld.aiInteractions < 0.5){
       suggestions.push({
         title: 'Améliorer les réponses IA',
-        description: 'Votre satisfaction IA est de '+Math.round(ld.aiHelpful/ld.aiInteractions*100)+'%. Enrichir le contexte du parc pour de meilleurs résultats.',
+        description: 'Votre satisfaction IA est de '+Math.round(ld.aiHelpful/ld.aiInteractions*100)+'%. Enrichir la base de connaissances et le contexte du parc pour de meilleurs résultats.',
         type: 'improvement',
         targetModule: 'ai',
         risk: 'low'
@@ -16450,25 +17384,44 @@ const GEEM_SelfEvolve = {
     }
 
     // Suggest based on documents available
-    if(docCount > 0 && pdfDocs.length > 0){
-      var docNames = pdfDocs.slice(0,3).map(function(d){return d.name;}).join(', ');
+    await GEEM_WebSearch.buildDocumentIndex();
+    const docIndex = GEEM_WebSearch._docIndex || [];
+    const officeDocs = docIndex.filter(d=>(d.isWord||d.isExcel||d.isPPT||d.isPDF) && d.textPreview);
+    if(officeDocs.length > 0){
+      var docNames = officeDocs.slice(0,3).map(function(d){return d.name;}).join(', ');
       suggestions.push({
-        title: 'Indexer '+pdfDocs.length+' documents PDF',
-        description: 'Vous avez '+docCount+' documents dont '+pdfDocs.length+' PDFs avec du texte extractible. Indexer pour améliorer les diagnostics IA ?\nExemples: '+docNames,
+        title: 'Indexer '+officeDocs.length+' documents Office/PDF',
+        description: 'Documents extractibles: '+docNames+'. Leur contenu enrichit automatiquement la base de connaissances.',
         type: 'newFeature',
         targetModule: 'documents',
         risk: 'low'
       });
     }
 
-    // Search internet for latest wind energy news relevant to Aftissat
+    // Suggest KB learning from most used equipment
+    if(kbStats.topEquipment.length > 0){
+      var topEq = kbStats.topEquipment[0];
+      var eqKB = GEEM_Knowledge.getByEquipment(topEq[0]);
+      var validated = eqKB.filter(function(k){return k.validationStatus==='validated';}).length;
+      if(validated < eqKB.length * 0.5 && eqKB.length > 2){
+        suggestions.push({
+          title: 'Approfondir les connaissances: '+topEq[0],
+          description: topEq[1]+' entrées pour '+topEq[0]+', seulement '+validated+' validées. Rechercher des informations OEM et standards pour cet équipement.',
+          type: 'improvement',
+          targetModule: 'knowledge',
+          risk: 'low'
+        });
+      }
+    }
+
+    // Search internet for latest wind energy news
     try{
       var newsResults = await GEEM_WebSearch.search('Siemens Gamesa GE Vernova wind turbine 2026 maintenance news',{maxResults:3});
       if(newsResults.length > 0){
         var newsSnippet = newsResults.map(function(r){return r.title;}).join(', ');
         suggestions.push({
           title: 'Actualités constructeurs détectées',
-          description: 'Nouvelles récentes: '+newsSnippet+'. Voulez-vous analyser l\'impact sur le parc Aftissat ?',
+          description: 'Nouvelles récentes: '+newsSnippet+'. Analyser l\'impact sur le parc Aftissat et mettre à jour la base de connaissances ?',
           type: 'improvement',
           targetModule: 'ai',
           risk: 'low'
@@ -18821,6 +19774,7 @@ function renderAudit(el){
   }, 1000);
   GEEM_AI_Chat._loadMode();
   GEEM_AI.startSmartAlerts();
+  GEEM_Knowledge.init();
   GEEM_SelfEvolve.init();
   const enterBtn=document.querySelector('.sp-enter');
   if(enterBtn) enterBtn.onclick=showApp;
