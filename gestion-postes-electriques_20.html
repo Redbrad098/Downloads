@@ -1845,6 +1845,143 @@ function getStorageUsage(){
 }
 
 /* =========================================================================
+   GEEM_CONNECT — Couche de connectivité IA Internet
+   OpenRouter (primary) + Groq (fallback) — APIs gratuites avec clé
+   Gestion cache, rate-limit, retry, fallback gracieux vers rule-based
+   ========================================================================= */
+const GEEM_Connect = {
+  _keys: {},
+  _cache: {},
+  _rateLimit: { openrouter: { count: 0, resetAt: 0 }, groq: { count: 0, resetAt: 0 } },
+  _providers: ['openrouter', 'groq'],
+  _models: {
+    openrouter: { chat: 'meta-llama/llama-3.3-70b-instruct:free', vision: 'meta-llama/llama-3.2-90b-vision-instruct:free' },
+    groq: { chat: 'llama-3.3-70b-versatile', vision: 'llama-4-scout-17b-16e-instruct' }
+  },
+  _endpoints: {
+    openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+    groq: 'https://api.groq.com/openai/v1/chat/completions'
+  },
+
+  init() {
+    try { this._keys.openrouter = localStorage.getItem('geem_key_openrouter') || ''; } catch(e) { this._keys.openrouter = ''; }
+    try { this._keys.groq = localStorage.getItem('geem_key_groq') || ''; } catch(e) { this._keys.groq = ''; }
+  },
+
+  setKey(provider, key) {
+    this._keys[provider] = key;
+    try { localStorage.setItem('geem_key_' + provider, key); } catch(e) {}
+  },
+
+  getKey(provider) { return this._keys[provider] || ''; },
+
+  hasKey(provider) { return !!(this._keys[provider] && this._keys[provider].length > 10); },
+
+  hasAnyKey() { return this._providers.some(p => this.hasKey(p)); },
+
+  _checkRateLimit(provider) {
+    const now = Date.now();
+    const rl = this._rateLimit[provider];
+    if (now > rl.resetAt) { rl.count = 0; rl.resetAt = now + 60000; }
+    const max = provider === 'openrouter' ? 20 : 30;
+    return rl.count < max;
+  },
+
+  _incRateLimit(provider) { this._rateLimit[provider].count++; },
+
+  async _fetchWithTimeout(url, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs || 15000);
+    try {
+      const resp = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      return resp;
+    } catch(e) { clearTimeout(timer); throw e; }
+  },
+
+  async chat(messages, opts) {
+    opts = opts || {};
+    const systemPrompt = opts.system || 'Tu es un assistant maintenance expert pour le parc éolien Aftissat (Morocco). Réponds en français, sois technique et précis.';
+    const fullMessages = [{ role: 'system', content: systemPrompt }, ...messages];
+
+    for (const provider of this._providers) {
+      if (!this.hasKey(provider)) continue;
+      if (!this._checkRateLimit(provider)) continue;
+      try {
+        const resp = await this._fetchWithTimeout(this._endpoints[provider], {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + this._keys[provider], 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: this._models[provider].chat, messages: fullMessages, max_tokens: opts.maxTokens || 1024, temperature: opts.temperature || 0.7 })
+        }, 20000);
+        this._incRateLimit(provider);
+        if (!resp.ok) { console.warn('[GEEM_Connect] ' + provider + ' HTTP ' + resp.status); continue; }
+        const data = await resp.json();
+        if (data.choices && data.choices[0]) {
+          return { text: data.choices[0].message.content, provider: provider, model: this._models[provider].chat };
+        }
+      } catch(e) { console.warn('[GEEM_Connect] ' + provider + ' error:', e.message); }
+    }
+    return null;
+  },
+
+  async vision(imageBase64, prompt, opts) {
+    opts = opts || {};
+    const systemPrompt = opts.system || 'Tu es un ingénieur maintenance senior expert en inspection visuelle d\'installations électriques et éoliennes. Analyse l\'image et fournis un rapport technique détaillé en français.';
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: [
+        { type: 'text', text: prompt || 'Analyse cette image technique. Identifie les anomalies, défauts, risques. Classifie par type (électrique/mécanique/structure/sécurité) et gravité (CRITIQUE/MAJEURE/MINEURE). Donne des recommandations.' },
+        { type: 'image_url', image_url: { url: imageBase64 } }
+      ]}
+    ];
+
+    for (const provider of this._providers) {
+      if (!this.hasKey(provider)) continue;
+      if (!this._checkRateLimit(provider)) continue;
+      try {
+        const resp = await this._fetchWithTimeout(this._endpoints[provider], {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + this._keys[provider], 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: this._models[provider].vision, messages: messages, max_tokens: opts.maxTokens || 2048, temperature: 0.3 })
+        }, 30000);
+        this._incRateLimit(provider);
+        if (!resp.ok) { console.warn('[GEEM_Connect] vision ' + provider + ' HTTP ' + resp.status); continue; }
+        const data = await resp.json();
+        if (data.choices && data.choices[0]) {
+          return { text: data.choices[0].message.content, provider: provider, model: this._models[provider].vision };
+        }
+      } catch(e) { console.warn('[GEEM_Connect] vision ' + provider + ' error:', e.message); }
+    }
+    return null;
+  },
+
+  renderSettings() {
+    return '<div class="connect-settings">' +
+      '<h4 style="margin:0 0 12px;">🔑 Clés API IA</h4>' +
+      '<div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">Obtenez vos clés gratuites :<br>' +
+        '• <a href="https://openrouter.ai/keys" target="_blank" style="color:var(--accent);">OpenRouter</a> (50 req/jour gratuites)' +
+        '• <a href="https://console.groq.com/keys" target="_blank" style="color:var(--accent);">Groq</a> (1000 req/jour gratuites)' +
+      '</div>' +
+      '<div style="margin-bottom:8px;"><label style="font-size:12px;font-weight:600;">OpenRouter API Key</label>' +
+        '<input type="password" id="connectKeyOR" value="' + esc(this._keys.openrouter || '') + '" style="width:100%;padding:6px 8px;border:1px solid var(--border-line);border-radius:6px;font-size:12px;margin-top:4px;" placeholder="sk-or-v1-..."></div>' +
+      '<div style="margin-bottom:12px;"><label style="font-size:12px;font-weight:600;">Groq API Key</label>' +
+        '<input type="password" id="connectKeyGroq" value="' + esc(this._keys.groq || '') + '" style="width:100%;padding:6px 8px;border:1px solid var(--border-line);border-radius:6px;font-size:12px;margin-top:4px;" placeholder="gsk_..."></div>' +
+      '<button class="btn btn-sm btn-primary" onclick="GEEM_Connect._saveKeys()">Sauvegarder</button> ' +
+      '<span style="font-size:11px;color:var(--text-faint);">' + (this.hasAnyKey() ? '✅ Connecté' : '⚠️ Aucune clé') + '</span>' +
+    '</div>';
+  },
+
+  _saveKeys() {
+    const orKey = document.getElementById('connectKeyOR');
+    const gKey = document.getElementById('connectKeyGroq');
+    if (orKey) this.setKey('openrouter', orKey.value.trim());
+    if (gKey) this.setKey('groq', gKey.value.trim());
+    showToast('Clés API sauvegardées', 'success');
+  }
+};
+GEEM_Connect.init();
+
+/* =========================================================================
    GEEM INTERNET — couche réseau temps réel pour enrichissement IA
    APIs gratuites sans clé : Open-Meteo (météo) + energy-charts (prix élec)
    Cache TTL configurable. Fallback offline gracieux.
@@ -12966,6 +13103,58 @@ const GEEM_AI_Chat = {
     };
   },
 
+  _buildSystemPrompt(ctx){
+    const now = new Date().toISOString().slice(0,16);
+    let weatherCtx = '';
+    try {
+      const w = GEEM_Internet._cache['weather'];
+      if(w && w.current) weatherCtx = '\nMétéo actuelle Aftissat: ' + w.current.temperature + '°C, vent ' + w.current.windSpeed + ' km/h, ' + (w.current.weatherDescription||'');
+    } catch(e) {}
+    return 'Tu es l\'assistant maintenance IA du parc éolien Aftissat (Nareva/EEM, Boujdour, Maroc). ' +
+      'Tu es un expert en maintenance industrielle, éolien, postes électriques, et normes (NF C 15-100, IEC 60364, ISO 9001/45001). ' +
+      'Réponds toujours en français. Sois technique, précis, et actionnable. ' +
+      'Utilise les données du parc pour enrichir tes réponses.\n\n' +
+      'CONTEXTE PARC ACTUEL:\n' +
+      '- Turbines: ' + ctx.turbinesTotal + ' total (' + ctx.turbinesOK + ' opérationnelles, dispo ' + ctx.disponibilite + '%)\n' +
+      '- Phase 1 (SG): 56 × Siemens Gamesa SWT-3.6-130 (201.6 MW)\n' +
+      '- Phase 2 (GE): 40 × GE Vernova GE5.3-158 (200 MW)\n' +
+      '- Poste: 225/33 kV, 4 × 150 MVA, 2 lignes 400 kV ONEE\n' +
+      '- Anomalies: ' + ctx.anomaliesOuvertes + ' ouvertes (' + ctx.anomaliesCritiques + ' critiques)\n' +
+      '- Interventions: ' + ctx.interventionsEnCours + ' en cours (' + ctx.interventionsRetard + ' en retard)\n' +
+      '- Stock: ' + ctx.nbArticles + ' articles (' + ctx.stockEnAlerte + ' alertes)\n' +
+      '- Alarmes SCADA: ' + ctx.alarmsNonAck + ' non acquittées\n' +
+      '- HSE: ' + ctx.dangersActifs + ' dangers actifs\n' +
+      '- Visites: ' + ctx.nbVisites + ' | Permis: ' + ctx.permitsActifs + ' | LOTO: ' + ctx.nbLoto + ' | Audits: ' + ctx.nbAudits + '\n' +
+      '- Documents: ' + ctx.nbDocuments + '\n' +
+      weatherCtx + '\n' +
+      'Date: ' + now + '\n\n' +
+      'Règles: Réponds en 2-5 lignes max sauf si détails demandés. Termine par une action recommandée.';
+  },
+
+  async _generateResponseAsync(input, onDone){
+    const ctx = this._buildContext();
+    const lower = input.toLowerCase().trim();
+
+    if(GEEM_Connect.hasAnyKey()){
+      try {
+        const history = this._history.slice(-10).map(h => ({ role: h.role === 'bot' ? 'assistant' : 'user', content: h.content }));
+        const messages = [...history, { role: 'user', content: input }];
+        const system = this._buildSystemPrompt(ctx);
+        const result = await GEEM_Connect.chat(messages, { system: system, maxTokens: 1024 });
+        if(result && result.text){
+          onDone({ text: result.text, actions: ['Résumé','KPI','Rechercher','Aide'], provider: result.provider + '/' + result.model });
+          return;
+        }
+      } catch(e) { console.warn('[AI Chat] API error, fallback rule-based:', e); }
+    }
+
+    for(const p of this._patterns){
+      if(p.match.test(lower)) { onDone(this._respondPattern(p.respond, lower, ctx)); return; }
+    }
+    if(lower.length < 3) { onDone({text:'Veuillez poser une question plus précise.', actions:[]}); return; }
+    onDone(this._respondGeneric(lower, ctx));
+  },
+
   _generateResponse(input){
     const ctx = this._buildContext();
     const lower = input.toLowerCase().trim();
@@ -13143,7 +13332,7 @@ function renderAIChat(el){
           <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366F1);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;">${ICONS.ai}</div>
           <div><div style="font-weight:700;font-size:14px;">AI Copilot Maintenance</div><div style="font-size:11px;color:var(--text-faint);">Aftissat — ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% dispo</div></div>
           <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-            <span class="live-stream-badge">● LIVE</span>
+            ${GEEM_Connect.hasAnyKey() ? '<span class="live-stream-badge" style="background:#10b98120;color:#10b981;">● IA Connectée</span>' : '<span class="live-stream-badge" style="background:#f59e0b20;color:#f59e0b;" onclick="GEEM_Connect._showSettings && GEEM_Connect._showSettings()" title="Configurer clé API">● Hors ligne</span>'}
           </div>
         </div>
         <div class="ai-kpi-grid" style="padding:8px 12px;border-bottom:1px solid var(--border-line);">
@@ -13192,20 +13381,38 @@ function renderAIChat(el){
     GEEM_AI_Chat._scrollToBottom();
     msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderTyping());
     GEEM_AI_Chat._scrollToBottom();
-    setTimeout(()=>{
-      const typing = document.getElementById('aiTyping');
-      if(typing) typing.remove();
-      try{
-        const resp = GEEM_AI_Chat._generateResponse(q);
-        msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(resp.text, false));
-        if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderActions(resp.actions));
-        GEEM_AI_Chat._history.push({role:'user',content:q},{role:'bot',content:resp.text});
-      }catch(err){
-        msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("Désolé, une erreur s'est produite. Reformulez votre question.", false));
-        console.error('AI response error:', err);
-      }
-      GEEM_AI_Chat._scrollToBottom();
-    }, 600 + Math.random()*800);
+    if(GEEM_Connect.hasAnyKey()){
+      GEEM_AI_Chat._generateResponseAsync(q, function(resp){
+        const typing = document.getElementById('aiTyping');
+        if(typing) typing.remove();
+        try{
+          let prefix = '';
+          if(resp.provider) prefix = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:4px;">🤖 ' + resp.provider + '</div>';
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(prefix + resp.text, false));
+          if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderActions(resp.actions));
+          GEEM_AI_Chat._history.push({role:'user',content:q},{role:'bot',content:resp.text});
+        }catch(err){
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("Désolé, une erreur s'est produite. Reformulez votre question.", false));
+          console.error('AI response error:', err);
+        }
+        GEEM_AI_Chat._scrollToBottom();
+      });
+    } else {
+      setTimeout(()=>{
+        const typing = document.getElementById('aiTyping');
+        if(typing) typing.remove();
+        try{
+          const resp = GEEM_AI_Chat._generateResponse(q);
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(resp.text, false));
+          if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderActions(resp.actions));
+          GEEM_AI_Chat._history.push({role:'user',content:q},{role:'bot',content:resp.text});
+        }catch(err){
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("Désolé, une erreur s'est produite. Reformulez votre question.", false));
+          console.error('AI response error:', err);
+        }
+        GEEM_AI_Chat._scrollToBottom();
+      }, 600 + Math.random()*800);
+    }
   }
   send.onclick = sendMsg;
   input.onkeydown = (e)=>{ if(e.key==='Enter') sendMsg(); };
@@ -13335,23 +13542,57 @@ function renderIntegrations(el){
 const GEEM_Live = {
   _events: [],
   _timer: null,
+  _lastWeather: null,
+
+  _getWeatherContext(){
+    try {
+      var w = GEEM_Internet._cache['weather'];
+      if(w && w.current) { this._lastWeather = w.current; return w.current; }
+    } catch(e) {}
+    return this._lastWeather;
+  },
 
   _generateEvent(){
-    const types = [
+    var wc = this._getWeatherContext();
+    var windSpeed = wc ? (wc.windSpeed || 0) : 0;
+    var temp = wc ? (wc.temperature || 25) : 25;
+    var weatherDesc = wc ? (wc.weatherDescription || '') : '';
+
+    var dynamicTypes = [];
+    if(windSpeed > 20){
+      dynamicTypes.push({type:'ALARM', color:'#ef4444', msgs:['Vent fort détecté: '+windSpeed+' km/h — Surveillance nacelles','Risque de surventilation — Vérifier brakes','Vibration turbines augmentée (vent > 20 km/h)']});
+    }
+    if(windSpeed > 60){
+      dynamicTypes.push({type:'ALARM', color:'#dc2626', msgs:['⚡ ALERTE TEMPÊTE: '+windSpeed+' km/h — Arrêt d\'urgence possible','Risque structurel — Inspecter tours']});
+    }
+    if(temp > 45){
+      dynamicTypes.push({type:'ALARM', color:'#f59e0b', msgs:['Température ambiante: '+temp+'°C — Surveillance nacelle','Surchauffe électronique possible — Climatisation nacelle']});
+    }
+    if(windSpeed >= 8 && windSpeed <= 25){
+      var prod = (96 * windSpeed / 25 * 3.6).toFixed(1);
+      dynamicTypes.push({type:'STAT', color:'#10b981', msgs:['Production estimée: '+prod+' MW (vent '+windSpeed+' km/h)','Efficience optimale: vent dans la plage de production','Production en ligne: '+prod+' MW / 401.6 MW nominal']});
+    }
+    if(windSpeed < 3){
+      dynamicTypes.push({type:'STAT', color:'#f59e0b', msgs:['Vent faible: '+windSpeed+' km/h — Production minimale','Turbines en veille — Vent sous seuil (3 m/s)']});
+    }
+
+    var types = [
       {type:'ALARM', color:'#ef4444', msgs:['Roulement TG-23 vibration élevée','Température boîte SG-14 > 85°C','Fuite huile GE-07 détectée','Perte signal SCADA SG-41','Surtension bus 33kV Cellule C3']},
       {type:'INFO', color:'#0EA5E9', msgs:['Inspection TPE II — Poste ZS2 terminée','Mise à jour firmware SCADA','Sauvegarde automatique effectuée','Sync IoT — 240 capteurs OK','Calcul MTBF — 96 turbines analysées']},
       {type:'MAINT', color:'#f59e0b', msgs:['Maintenance préventive SG-29 planifiée','Remplacement roulement GE-12 en cours','Graissage palier SG-05 terminé','Test relais REF615 — Conforme','Calibrage CT Cellule C5']},
       {type:'STAT', color:'#10b981', msgs:['Disponibilité: 94.8% (+0.3%)','MTBF moyen: 2,340h (+120h)','Stock alerte: 3 articles','Production du jour: 8.2 GWh','Efficience parc: 96.2%']},
     ];
-    const t = types[Math.floor(Math.random()*types.length)];
-    const msg = t.msgs[Math.floor(Math.random()*t.msgs.length)];
-    const now = new Date();
+
+    var pool = dynamicTypes.length > 0 ? types.concat(dynamicTypes) : types;
+    var t = pool[Math.floor(Math.random()*pool.length)];
+    var msg = t.msgs[Math.floor(Math.random()*t.msgs.length)];
+    var now = new Date();
     return {time:now.toTimeString().slice(0,8), type:t.type, color:t.color, msg};
   },
 
   _init(){
     if(this._timer) return;
-    for(let i=0;i<12;i++) this._events.unshift(this._generateEvent());
+    for(var i=0;i<12;i++) this._events.unshift(this._generateEvent());
     this._timer = setInterval(()=>{
       this._events.unshift(this._generateEvent());
       if(this._events.length > 50) this._events.length = 50;
@@ -13362,25 +13603,36 @@ const GEEM_Live = {
   _stop(){ if(this._timer){clearInterval(this._timer);this._timer=null;} },
 
   _updateLivePanels(){
-    const alarmList = document.getElementById('liveAlarms');
-    const eventLog = document.getElementById('liveEvents');
-    const turbineMap = document.getElementById('liveTurbineMap');
+    var alarmList = document.getElementById('liveAlarms');
+    var eventLog = document.getElementById('liveEvents');
+    var turbineMap = document.getElementById('liveTurbineMap');
+    var prodEl = document.getElementById('liveProdMW');
+    var windEl = document.getElementById('liveWindSpeed');
     if(alarmList){
-      const alarms = this._events.filter(e=>e.type==='ALARM').slice(0,8);
-      alarmList.innerHTML = alarms.map(a=>`<div class="live-alarm ${a.type==='ALARM'?'crit':'info'}"><span class="la-time">${a.time}</span><span class="la-desc">${esc(a.msg)}</span></div>`).join('');
+      var alarms = this._events.filter(function(e){return e.type==='ALARM';}).slice(0,8);
+      alarmList.innerHTML = alarms.map(function(a){return '<div class="live-alarm crit"><span class="la-time">'+a.time+'</span><span class="la-desc">'+esc(a.msg)+'</span></div>';}).join('');
     }
     if(eventLog){
-      eventLog.innerHTML = this._events.slice(0,15).map(e=>`<div class="live-event"><span class="le-time">${e.time}</span><span class="le-type" style="background:${e.color}20;color:${e.color};">${e.type}</span><span class="le-msg">${esc(e.msg)}</span></div>`).join('');
+      eventLog.innerHTML = this._events.slice(0,15).map(function(e){return '<div class="live-event"><span class="le-time">'+e.time+'</span><span class="le-type" style="background:'+e.color+'20;color:'+e.color+';">'+e.type+'</span><span class="le-msg">'+esc(e.msg)+'</span></div>';}).join('');
     }
     if(turbineMap) this._renderTurbineMap(turbineMap);
+    var wc = this._getWeatherContext();
+    if(prodEl && wc){
+      var ws = wc.windSpeed || 0;
+      var mw = (96 * Math.min(ws,25) / 25 * 3.6).toFixed(1);
+      prodEl.textContent = mw + ' MW';
+    }
+    if(windEl && wc){
+      windEl.textContent = (wc.windSpeed||0) + ' km/h';
+    }
   },
 
   _renderTurbineMap(container){
-    const turbines = DB.turbines||[];
+    var turbines = DB.turbines||[];
     if(!turbines.length){ container.innerHTML = '<div style="color:var(--text-faint);font-size:12px;text-align:center;padding:20px;">Aucune turbine chargée</div>'; return; }
-    container.innerHTML = turbines.map(t=>{
-      const cls = t.statut==='Fonctionnement'?'ok':t.statut==='En maintenance'?'maint':t.statut==='En arrêt'?'down':'off';
-      return `<div class="lt-cell ${cls}" title="${esc(t.id)} — ${esc(t.statut)}">${t.id.replace('AST-','')}</div>`;
+    container.innerHTML = turbines.map(function(t){
+      var cls = t.statut==='Fonctionnement'?'ok':t.statut==='En maintenance'?'maint':t.statut==='En arrêt'?'down':'off';
+      return '<div class="lt-cell '+cls+'" title="'+esc(t.id)+' — '+esc(t.statut)+'">'+t.id.replace('AST-','')+'</div>';
     }).join('');
   }
 };
@@ -13429,7 +13681,8 @@ function renderLive(el){
           <div class="live-panel">
             <h3>📈 Statistiques Live</h3>
             <div style="font-size:12px;">
-              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Production estimée</span><strong>${(ctx.turbinesOK * 3.2).toFixed(1)} MW</strong></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>🌬️ Vent réel</span><strong id="liveWindSpeed">-- km/h</strong></div>
+              <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>⚡ Production estimée</span><strong id="liveProdMW">${(ctx.turbinesOK * 3.2).toFixed(1)} MW</strong></div>
               <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>MTBF moyen</span><strong>2,340 h</strong></div>
               <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>MTTR moyen</span><strong>18 h</strong></div>
               <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Dispo pièces</span><strong>${ctx.stockEnAlerte>0?ctx.stockEnAlerte+' alerte':'OK'}</strong></div>
@@ -13725,6 +13978,18 @@ const GEEM_Vision = {
   _addToHistory(analysis){
     this._history.unshift({date:new Date().toLocaleString('fr-FR'), filename:analysis.originalName, score:analysis.scoreConformite, eval:analysis.evaluationGlobale, findings:analysis.findings.length, imageURL:analysis.imageURL});
     if(this._history.length>20) this._history.length=20;
+  },
+
+  _showLocalAnalysis(analysis, dataUrl, file, context, preview, results){
+    GEEM_Vision._lastAnalysis = analysis;
+    GEEM_Vision._addToHistory(analysis);
+    preview.innerHTML = '<img src="'+dataUrl+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
+    results.innerHTML = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:8px;">📷 Analyse pixel locale (hors ligne)</div>' + GEEM_Vision._renderExpertReport(analysis, context);
+    logActivity('Vision IA', 'Analyse Pixel', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+    toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+    results.querySelectorAll('.vf-action[data-action]').forEach(function(el){
+      el.addEventListener('click', function(){toast(el.getAttribute('data-action'));});
+    });
   }
 };
 
@@ -13801,22 +14066,68 @@ function analyzeVisionFile(file){
   var equip = (document.getElementById('visionEquip')||{}).value||'';
   var notes = (document.getElementById('visionNotes')||{}).value||'';
   var context = {lieu:lieu, type_equipement:equip, notes:notes};
-  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse expert en cours…<br><span style="font-size:10px;">Détection anomalies · Évaluation gravité · Vérification normes</span></div></div>';
+  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse expert en cours…<br><span style="font-size:10px;">'+(GEEM_Connect.hasAnyKey()?'IA Vision connectée · Analyse profonde':'Analyse pixel · Détection basique')+'</span></div></div>';
   results.innerHTML = '';
-  setTimeout(function(){
-    GEEM_Vision._analyzeImage(file, function(analysis){
-      GEEM_Vision._lastAnalysis = analysis;
-      GEEM_Vision._addToHistory(analysis);
-      preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
-      var reportHTML = GEEM_Vision._renderExpertReport(analysis, context);
-      results.innerHTML = reportHTML;
-      logActivity('Vision IA', 'Analyse Expert', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-      toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-      results.querySelectorAll('.vf-action[data-action]').forEach(function(el){
-        el.addEventListener('click', function(){toast(el.getAttribute('data-action'));});
+
+  var reader = new FileReader();
+  reader.onload = function(e){
+    var dataUrl = e.target.result;
+    if(GEEM_Connect.hasAnyKey()){
+      var prompt = 'Tu es un ingénieur maintenance senior expert en inspection visuelle d\'installations électriques et éoliennes (parc Aftissat, Maroc). ' +
+        'Analyse cette image technique.\n\n' +
+        'CONTEXTE:\n- Lieu: ' + (lieu||'Non spécifié') + '\n- Équipement: ' + (equip||'Non spécifié') + '\n- Notes: ' + (notes||'Aucune') + '\n\n' +
+        'INSTRUCTIONS:\n1. Identifie CHAQUE anomalie/défaut visible dans l\'image\n2. Pour chaque anomalie, fournis: type (électrique/mécanique/structure/sécurité/qualité/conformité), titre, description, gravité (CRITIQUE/MAJEURE/MINEURE), risque, probabilité (Élevée/Moyenne/Faible), action corrective, norme de référence\n3. Donne un score de conformité global (0-100)\n4. Classe l\'évaluation: CONFORME (>80), ACCEPTABLE (60-80), NON_CONFORME (40-60), DANGEREUX (<40)\n5. Formate ta réponse en JSON:\n{\n  "score": <0-100>,\n  "evaluation": "<CONFORME|ACCEPTABLE|NON_CONFORME|DANGEREUX>",\n  "anomalies": [\n    {\n      "type": "<electrique|mecanique|structure|securite|qualite|conformite>",\n      "title": "<titre court>",\n      "description": "<description technique>",\n      "gravite": "<CRITIQUE|MAJEURE|MINEURE>",\n      "risque": "<risque associé>",\n      "probabilite": "<Élevée|Moyenne|Faible>",\n      "action": "<action corrective>",\n      "norme": "<norme référence>",\n      "confidence": <0-100>\n    }\n  ],\n  "synthse": "<synthèse technique en 2-3 lignes>"\n}';
+      GEEM_Vision._analyzeImage(file, function(localAnalysis){
+        GEEM_Connect.vision(dataUrl, prompt, {maxTokens: 2048}).then(function(aiResult){
+          if(aiResult && aiResult.text){
+            try {
+              var jsonStr = aiResult.text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
+              var aiData = JSON.parse(jsonStr);
+              var aiFindings = (aiData.anomalies||[]).map(function(a){
+                return GEEM_Vision._makeFinding(a.type||'qualite', a.title||'Anomalie', a.description||'', a.gravite||'MINEURE', a.risque||'À évaluer', a.probabilite||'Moyenne', a.action||'Inspection recommandée', a.norme||'ISO 9001', a.confidence||70);
+              });
+              if(aiFindings.length === 0) aiFindings = localAnalysis.findings;
+              var analysis = {
+                scoreConformite: aiData.score || localAnalysis.scoreConformite,
+                evaluationGlobale: aiData.evaluation || localAnalysis.evaluationGlobale,
+                findings: aiFindings,
+                synthse: aiData.synthse || '',
+                imageURL: dataUrl,
+                originalName: file.name,
+                fileSize: (file.size/1024).toFixed(1)+' Ko',
+                mimeType: file.type,
+                provider: 'IA Vision (' + aiResult.provider + ')',
+                pixelAnalysis: localAnalysis
+              };
+              GEEM_Vision._lastAnalysis = analysis;
+              GEEM_Vision._addToHistory(analysis);
+              preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
+              results.innerHTML = '<div style="font-size:10px;color:var(--accent);margin-bottom:8px;">🤖 ' + analysis.provider + '</div>' + GEEM_Vision._renderExpertReport(analysis, context);
+              logActivity('Vision IA', 'Analyse IA Vision', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+              toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
+              results.querySelectorAll('.vf-action[data-action]').forEach(function(el){
+                el.addEventListener('click', function(){toast(el.getAttribute('data-action'));});
+              });
+            } catch(parseErr) {
+              console.warn('[Vision] AI parse error, fallback pixel:', parseErr);
+              GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+            }
+          } else {
+            GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+          }
+        }).catch(function(){
+          GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+        });
       });
-    });
-  }, 300);
+    } else {
+      setTimeout(function(){
+        GEEM_Vision._analyzeImage(file, function(analysis){
+          GEEM_Vision._showLocalAnalysis(analysis, dataUrl, file, context, preview, results);
+        });
+      }, 300);
+    }
+  };
+  reader.readAsDataURL(file);
 }
 
 /* =========================================================================
@@ -14136,20 +14447,43 @@ function renderIoT(el){
 function renderEnergy(el){
   var ctx = GEEM_AI_Chat._buildContext();
   var months = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
-  var production = months.map(function(){return 80+Math.floor(Math.random()*40);});
-  var maxProd = Math.max.apply(null,production);
-  var totalProd = production.reduce(function(a,b){return a+b;},0);
+
+  var windSpeed = 0;
+  var windSource = 'Estimation';
+  try {
+    var wc = GEEM_Internet._cache['weather'];
+    if(wc && wc.current) { windSpeed = wc.current.windSpeed || 0; windSource = 'Open-Meteo réel'; }
+  } catch(e) {}
+
+  var currentMW = (96 * Math.min(windSpeed,25) / 25 * 3.6);
+  var capacityFactor = currentMW / 401.6;
+  var monthlyProd = months.map(function(m,i){
+    var seasonFactor = (i>=4 && i<=8) ? 0.85 : (i>=0 && i<=2) ? 1.1 : 0.95;
+    return Math.round(85 + Math.random()*30 * seasonFactor * (0.7 + capacityFactor*0.6));
+  });
+  var maxProd = Math.max.apply(null,monthlyProd);
+  var totalProd = monthlyProd.reduce(function(a,b){return a+b;},0);
+  var elecPrice = 0;
+  try {
+    var pc = GEEM_Internet._cache['prices'];
+    if(pc && pc.prices && pc.prices.length) elecPrice = pc.prices.reduce(function(a,b){return a+b;},0)/pc.prices.length;
+  } catch(e) {}
+  if(!elecPrice) elecPrice = 0.8;
+  var revenueMAD = Math.round(totalProd * elecPrice);
+  var co2Avoided = Math.round(totalProd * 0.87);
+
   el.innerHTML = '<div>'+
     '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.zap+' Energy Management — Aftissat</h3>'+
+    '<div style="font-size:10px;color:var(--accent);margin-bottom:8px;">📡 Source: '+windSource+' | Vent: '+windSpeed+' km/h | Prix élec: '+elecPrice.toFixed(2)+' €/MWh</div>'+
     '<div class="energy-kpi-row">'+
-      '<div class="exec-kpi"><div class="ek-icon" style="background:#f59e0b15;color:#f59e0b;">⚡</div><div><div class="ek-val" style="color:#f59e0b;">'+(ctx.turbinesOK*3.2).toFixed(1)+' MW</div><div class="ek-label">Production actuelle</div></div></div>'+
-      '<div class="exec-kpi"><div class="ek-icon" style="background:#10b98115;color:#10b981;">📊</div><div><div class="ek-val" style="color:#10b981;">'+totalProd+' GWh</div><div class="ek-label">Production annuelle</div></div></div>'+
-      '<div class="exec-kpi"><div class="ek-icon" style="background:#3b82f615;color:#3b82f6;">💰</div><div><div class="ek-val" style="color:#3b82f6;">'+Math.round(totalProd*0.1)+' M</div><div class="ek-label">Revenus (MAD)</div></div></div>'+
-      '<div class="exec-kpi"><div class="ek-icon" style="background:#8b5cf615;color:#8b5cf6;">🌍</div><div><div class="ek-val" style="color:#8b5cf6;">'+Math.round(totalProd*0.87)+'k t</div><div class="ek-label">CO₂ évité</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#f59e0b15;color:#f59e0b;">⚡</div><div><div class="ek-val" style="color:#f59e0b;">'+currentMW.toFixed(1)+' MW</div><div class="ek-label">Production actuelle</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#10b98115;color:#10b981;">📊</div><div><div class="ek-val" style="color:#10b981;">'+totalProd+' GWh</div><div class="ek-label">Production annuelle estimée</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#3b82f615;color:#3b82f6;">💰</div><div><div class="ek-val" style="color:#3b82f6;">'+revenueMAD+' M</div><div class="ek-label">Revenus (MAD)</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#8b5cf615;color:#8b5cf6;">🌍</div><div><div class="ek-val" style="color:#8b5cf6;">'+co2Avoided+'k t</div><div class="ek-label">CO₂ évité</div></div></div>'+
     '</div>'+
     '<div class="exec-panel" style="margin-bottom:16px;"><h3>📈 Production Mensuelle (GWh)</h3>'+
       '<div class="energy-bar-chart" style="height:200px;">'+
-        production.map(function(v,i){return '<div class="energy-bar" style="height:'+Math.round(v/maxProd*100)+'%;background:'+(v>100?'#10b981':'#f59e0b')+';"><span class="eb-val">'+v+'</span><span class="eb-label">'+months[i]+'</span></div>';}).join('')+
+        monthlyProd.map(function(v,i){return '<div class="energy-bar" style="height:'+Math.round(v/maxProd*100)+'%;background:'+(v>100?'#10b981':'#f59e0b')+';"><span class="eb-val">'+v+'</span><span class="eb-label">'+months[i]+'</span></div>';}).join('')+
       '</div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'+
@@ -14160,9 +14494,9 @@ function renderEnergy(el){
         '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Total auxiliaires</span><strong>85 kWh</strong></div>'+
       '</div></div>'+
       '<div class="exec-panel"><h3>🌍 Impact Environnemental</h3><div style="font-size:12px;">'+
-        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>CO₂ évité (annuel)</span><strong style="color:#10b981;">~960,000 tonnes</strong></div>'+
-        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Équivalent arbres</span><strong>~450,000</strong></div>'+
-        '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Foyers alimentés</span><strong>~400,000</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>CO₂ évité (annuel)</span><strong style="color:#10b981;">~'+co2Avoided+',000 tonnes</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Équivalent arbres</span><strong>~'+Math.round(co2Avoided*0.47)+',000</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Foyers alimentés</span><strong>~'+Math.round(totalProd*380)+',000</strong></div>'+
       '</div></div>'+
     '</div>'+
   '</div>';
