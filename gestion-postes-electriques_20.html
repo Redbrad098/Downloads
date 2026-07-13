@@ -2221,6 +2221,7 @@ const GEEM_Sync = {
   }
 };
 GEEM_Sync.init();
+GEEM_AI_Chat._loadMode();
 
 /* =========================================================================
    GEEM INTERNET — couche réseau temps réel pour enrichissement IA
@@ -13309,6 +13310,7 @@ function downloadDoc(html, filename){
 const GEEM_AI_Chat = {
   _history: [],
   _context: null,
+  _mode: 'general', // 'maintenance' or 'general'
 
   _knowledgeBase: {
     eolien: {
@@ -13421,6 +13423,22 @@ const GEEM_AI_Chat = {
       const w = GEEM_Internet._cache['weather'];
       if(w && w.current) weatherCtx = '\nMétéo actuelle Aftissat: ' + w.current.temperature + '°C, vent ' + w.current.windSpeed + ' km/h, ' + (w.current.weatherDescription||'');
     } catch(e) {}
+
+    if(this._mode === 'general'){
+      return 'Tu es un assistant IA intelligent et polyvalent nommé GEEM Copilot. ' +
+        'Tu peux répondre à TOUTES les questions : science, technologie, histoire, géographie, mathématiques, programmation, conseils, traduction, rédaction, etc. ' +
+        'Tu es serviable, précis, et amical. Réponds toujours en français. ' +
+        'Si la question concerne la maintenance ou le parc éolien Aftissat, tu peux aussi utiliser le contexte du projet.\n\n' +
+        'CONTEXTE PROJET (si pertinent):\n' +
+        '- Parc Aftissat: ' + ctx.turbinesTotal + ' turbines (' + ctx.disponibilite + '% dispo)\n' +
+        '- Poste: 225/33 kV, 4 × 150 MVA\n' +
+        '- Anomalies: ' + ctx.anomaliesOuvertes + ' | Interventions: ' + ctx.interventionsEnCours + '\n' +
+        weatherCtx + '\n' +
+        'Date: ' + now + '\n\n' +
+        'Règles: Réponds de manière claire et complète. Utilise des emojis pour rendre tes réponses engageantes. ' +
+        'Tu peux discuter de n\'importe quel sujet sans limitation.';
+    }
+
     return 'Tu es l\'assistant maintenance IA du parc éolien Aftissat (Nareva/EEM, Boujdour, Maroc). ' +
       'Tu es un expert en maintenance industrielle, éolien, postes électriques, et normes (NF C 15-100, IEC 60364, ISO 9001/45001). ' +
       'Réponds toujours en français. Sois technique, précis, et actionnable. ' +
@@ -13624,6 +13642,14 @@ const GEEM_AI_Chat = {
     return `<div class="ai-typing" id="aiTyping"><span></span><span></span><span></span></div>`;
   },
 
+  _saveMode(){
+    try { localStorage.setItem('geem_ai_mode', this._mode); } catch(e) {}
+  },
+
+  _loadMode(){
+    try { var m = localStorage.getItem('geem_ai_mode'); if(m==='general'||m==='maintenance') this._mode = m; } catch(e) {}
+  },
+
   _scrollToBottom(){
     setTimeout(()=>{
       const c = document.getElementById('aiMessages');
@@ -13641,8 +13667,12 @@ function renderAIChat(el){
       <div class="ai-chat">
         <div style="padding:12px 16px;background:var(--bg-panel);border-bottom:1px solid var(--border-line);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:10px;">
           <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366F1);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;">${ICONS.ai}</div>
-          <div><div style="font-weight:700;font-size:14px;">AI Copilot Maintenance</div><div style="font-size:11px;color:var(--text-faint);">Aftissat — ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% dispo</div></div>
+          <div><div style="font-weight:700;font-size:14px;">${GEEM_AI_Chat._mode==='general'?'🤖 AI Copilot — Assistant Général':'🔧 AI Copilot — Expert Maintenance'}</div><div style="font-size:11px;color:var(--text-faint);">${GEEM_AI_Chat._mode==='general'?'Posez-moi n\'importe quelle question' : 'Aftissat — '+ctx.turbinesTotal+' turbines — '+ctx.disponibilite+'% dispo'}</div></div>
           <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+            <div style="display:flex;background:var(--bg-raised);border-radius:6px;padding:2px;border:1px solid var(--border-line);">
+              <button onclick="GEEM_AI_Chat._mode='general';GEEM_AI_Chat._saveMode();renderContent();" style="padding:3px 8px;border-radius:4px;font-size:10px;border:none;cursor:pointer;background:${GEEM_AI_Chat._mode==='general'?'var(--accent)':'transparent'};color:${GEEM_AI_Chat._mode==='general'?'#fff':'var(--text-muted)'};">🤖 Général</button>
+              <button onclick="GEEM_AI_Chat._mode='maintenance';GEEM_AI_Chat._saveMode();renderContent();" style="padding:3px 8px;border-radius:4px;font-size:10px;border:none;cursor:pointer;background:${GEEM_AI_Chat._mode==='maintenance'?'var(--accent)':'transparent'};color:${GEEM_AI_Chat._mode==='maintenance'?'#fff':'var(--text-muted)'};">🔧 Maintenance</button>
+            </div>
             ${GEEM_Connect.hasAnyKey() ? '<span class="live-stream-badge" style="background:#10b98120;color:#10b981;">● IA Connectée</span>' : '<span class="live-stream-badge" style="background:#f59e0b20;color:#f59e0b;cursor:pointer;" onclick="document.querySelector(\'[data-nav=settings]\')?.click()" title="Configurer clé API dans Paramètres">● Hors ligne</span>'}
           </div>
         </div>
@@ -13652,11 +13682,15 @@ function renderAIChat(el){
           <div class="ai-kpi-box"><div class="kb-val" style="color:#f59e0b;">${ctx.stockEnAlerte}</div><div class="kb-lbl">Stock Alertes</div></div>
         </div>
         <div class="ai-messages" id="aiMessages">
-          ${GEEM_AI_Chat._renderMsg(`Bonjour ! Je suis votre **AI Copilot Maintenance** pour le parc Aftissat.\n\nJ'ai accès à **toutes les données** de la GMAO :\n• ${ctx.turbinesTotal} turbines | ${ctx.anomaliesOuvertes} anomalies | ${ctx.interventionsEnCours} interventions\n• ${ctx.nbArticles} articles stock (${ctx.stockEnAlerte} alertes) | ${ctx.nbVisites} visites\n• ${ctx.permitsActifs} permis | ${ctx.nbLoto} LOTO | ${ctx.nbAudits} audits\n\nPosez-moi une question ou choisissez un sujet rapide.`, false)}
-          ${GEEM_AI_Chat._renderActions(['Résumé','Diagnostic rapide','Créer intervention','Stock en alerte','Historique','KPI','Rechercher','Procédure'])}
+          ${GEEM_AI_Chat._mode==='general'
+            ? GEEM_AI_Chat._renderMsg('👋 **Bonjour !** Je suis votre **AI Copilot GEEM**.\n\nJe peux répondre à **n\'importe quelle question** :\n• 🔬 Science & Technologie\n• 💻 Programmation\n• 📚 Histoire & Géographie\n• 🧮 Mathématiques\n• 🌍 Culture générale\n• 🔧 Et aussi tout sur le parc Aftissat !\n\nPosez-moi une question ou choisissez un sujet.', false)
+            : GEEM_AI_Chat._renderMsg('Bonjour ! Je suis votre **AI Copilot Expert Maintenance** pour le parc Aftissat.\n\nJ\'ai accès à **toutes les données** de la GMAO :\n• '+ctx.turbinesTotal+' turbines | '+ctx.anomaliesOuvertes+' anomalies | '+ctx.interventionsEnCours+' interventions\n• '+ctx.nbArticles+' articles stock ('+ctx.stockEnAlerte+' alertes) | '+ctx.nbVisites+' visites\n• '+ctx.permitsActifs+' permis | '+ctx.nbLoto+' LOTO | '+ctx.nbAudits+' audits\n\nPosez-moi une question ou choisissez un sujet rapide.', false)}
+          ${GEEM_AI_Chat._mode==='general'
+            ? GEEM_AI_Chat._renderActions(['Explique-moi la photosynthèse','Code Python tri bulle','Quelle est la capitale du Maroc ?','Calcul dérivée','Histoire de l\'IA','Blague technique'])
+            : GEEM_AI_Chat._renderActions(['Résumé','Diagnostic rapide','Créer intervention','Stock en alerte','Historique','KPI','Rechercher','Procédure'])}
         </div>
         <div class="ai-input-wrap">
-          <input type="text" class="ai-input" id="aiInput" placeholder="Tapez votre question... (ex: résumé, création intervention, historique)" autocomplete="off">
+          <input type="text" class="ai-input" id="aiInput" placeholder="${GEEM_AI_Chat._mode==='general'?'Posez-moi n\'importe quelle question...':'Tapez votre question... (ex: résumé, création intervention)'}" autocomplete="off">
           <button class="ai-send" id="aiSend">Envoyer</button>
         </div>
       </div>
@@ -13674,11 +13708,17 @@ function renderAIChat(el){
         <div class="ai-module-card" onclick="window.__aiQuickAction('énergie production')"><div class="amc-icon" style="background:#f59e0b15;color:#f59e0b;">${ICONS.zap}</div><span>Énergie</span><span class="amc-count">${(ctx.turbinesOK*3.2).toFixed(0)} MW</span></div>
 
         <h4 style="margin-top:16px;">${ICONS.ai} Suggestions IA</h4>
-        <div class="ai-suggestion" onclick="window.__aiQuickAction('résumé')"><span class="as-icon">📊</span><span class="as-text">Résumé exécutif</span><span class="as-badge">Rapide</span></div>
-        <div class="ai-suggestion" onclick="window.__aiQuickAction('créer intervention')"><span class="as-icon">🔧</span><span class="as-text">Créer intervention</span><span class="as-badge">Action</span></div>
-        <div class="ai-suggestion" onclick="window.__aiQuickAction('procédure turbine')"><span class="as-icon">📋</span><span class="as-text">Générer procédure</span><span class="as-badge">Doc</span></div>
-        <div class="ai-suggestion" onclick="window.__aiQuickAction('prédictif maintenance')"><span class="as-icon">🔮</span><span class="as-text">Analyse prédictive</span><span class="as-badge">IA</span></div>
-        <div class="ai-suggestion" onclick="window.__aiQuickAction('rechercher')"><span class="as-icon">🔍</span><span class="as-text">Recherche intelligente</span><span class="as-badge">Cross</span></div>
+        ${GEEM_AI_Chat._mode==='general'
+          ? '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'Explique-moi la photosynthèse\')"><span class="as-icon">🌱</span><span class="as-text">Photosynthèse</span><span class="as-badge">Science</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'Code Python fonctionnel\')"><span class="as-icon">💻</span><span class="as-text">Code Python</span><span class="as-badge">Dev</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'Quelle est la capitale du Japon ?\')"><span class="as-icon">🌍</span><span class="as-text">Géographie</span><span class="as-badge">Culture</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'Résumé de la théorie de la relativité\')"><span class="as-icon">⚛️</span><span class="as-text">Physique</span><span class="as-badge">Science</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'Blague de dev\')"><span class="as-icon">😄</span><span class="as-text">Blague</span><span class="as-badge">Fun</span></div>'
+          : '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'résumé\')"><span class="as-icon">📊</span><span class="as-text">Résumé exécutif</span><span class="as-badge">Rapide</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'créer intervention\')"><span class="as-icon">🔧</span><span class="as-text">Créer intervention</span><span class="as-badge">Action</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'procédure turbine\')"><span class="as-icon">📋</span><span class="as-text">Générer procédure</span><span class="as-badge">Doc</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'prédictif maintenance\')"><span class="as-icon">🔮</span><span class="as-text">Analyse prédictive</span><span class="as-badge">IA</span></div>'+
+            '<div class="ai-suggestion" onclick="window.__aiQuickAction(\'rechercher\')"><span class="as-icon">🔍</span><span class="as-text">Recherche intelligente</span><span class="as-badge">Cross</span></div>'}
       </div>
     </div>`;
   const input = document.getElementById('aiInput');
