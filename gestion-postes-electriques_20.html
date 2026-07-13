@@ -24,6 +24,8 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <style>
 :root, [data-theme="light"]{
   --bg-void:#FFFFFF;
@@ -1301,6 +1303,7 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
   </div>
 </div>
 <div id="connStatus" class="online" role="status" aria-live="polite"><div class="conn-dot"></div><span class="conn-text">En ligne</span></div>
+<div id="syncStatus" style="position:fixed;bottom:12px;right:120px;font-size:10px;color:var(--text-faint);background:var(--bg-panel);padding:4px 8px;border-radius:6px;border:1px solid var(--border-line);z-index:9999;display:flex;align-items:center;gap:4px;" role="status">${GEEM_Sync.isConnected()?'<span style="color:#10b981;">●</span> Syncé':'<span style="color:#ef4444;">●</span> Hors sync'}</div>
 <div id="appFooter" role="contentinfo">
   <div class="footer-cols">
     <div class="footer-col">
@@ -1575,6 +1578,7 @@ if('serviceWorker' in navigator){
     {name:'pdf.js',    test:()=>typeof pdfjsLib!=='undefined',     url:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'},
     {name:'pdf-lib',   test:()=>typeof PDFLib!=='undefined',       url:'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'},
     {name:'Fabric.js', test:()=>typeof fabric!=='undefined',       url:'https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js'},
+    {name:'Firebase',  test:()=>typeof firebase!=='undefined',      url:'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js', optional:true},
   ];
   let missing=[];
   function check(){
@@ -1980,6 +1984,243 @@ const GEEM_Connect = {
   }
 };
 GEEM_Connect.init();
+
+/* =========================================================================
+   GEEM_SYNC — Synchronisation temps réel via Firebase Realtime Database
+   Sync bidirectionnelle entre appareils (local PWA ↔ Netlify ↔ mobile)
+   Résolution conflits : dernier timestamp gagne (last-write-wins)
+   ========================================================================= */
+const GEEM_Sync = {
+  _app: null,
+  _db: null,
+  _connected: false,
+  _listeners: {},
+  _syncQueue: [],
+  _syncing: false,
+  _lastSync: 0,
+  _config: null,
+  _deviceId: null,
+  _enabled: false,
+
+  init() {
+    try {
+      this._config = JSON.parse(localStorage.getItem('geem_firebase_config') || 'null');
+      this._deviceId = localStorage.getItem('geem_device_id');
+      if (!this._deviceId) {
+        this._deviceId = 'device_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem('geem_device_id', this._deviceId);
+      }
+    } catch(e) { this._config = null; }
+
+    if (this._config && this._config.apiKey && this._config.databaseURL) {
+      this._connect(this._config);
+    }
+  },
+
+  _connect(config) {
+    try {
+      if (typeof firebase === 'undefined') {
+        console.warn('[GEEM_Sync] Firebase SDK not loaded yet, retrying in 2s...');
+        setTimeout(() => this._connect(config), 2000);
+        return;
+      }
+      if (this._app) return;
+      this._app = firebase.initializeApp(config, 'geem_sync_' + (config.projectId || 'default'));
+      this._db = firebase.database(this._app);
+      this._connected = true;
+      this._enabled = true;
+      this._setupListeners();
+      this._processQueue();
+      this._updateStatusUI();
+      console.log('[GEEM_Sync] Connected to Firebase:', config.databaseURL);
+    } catch(e) {
+      console.error('[GEEM_Sync] Firebase init error:', e);
+      this._connected = false;
+    }
+  },
+
+  setConfig(config) {
+    this._config = config;
+    try { localStorage.setItem('geem_firebase_config', JSON.stringify(config)); } catch(e) {}
+    this._app = null;
+    this._db = null;
+    this._connected = false;
+    this._enabled = false;
+    this._connect(config);
+  },
+
+  clearConfig() {
+    this._config = null;
+    try { localStorage.removeItem('geem_firebase_config'); } catch(e) {}
+    this._app = null;
+    this._db = null;
+    this._connected = false;
+    this._enabled = false;
+    this._updateStatusUI();
+  },
+
+  isConnected() { return this._connected && this._enabled; },
+
+  _setupListeners() {
+    if (!this._db) return;
+    var self = this;
+    var keys = ['anomalies','interventions','visites','dangers','articles','mouvements','turbines','alarms','documents','permits','lotoOperations','isoAudits','isoIncidents','stockAlerts','maintenancePlans','dossiers','activityLog','trash','hseSituations'];
+    keys.forEach(function(key) {
+      try {
+        var ref = self._db.ref('geem/' + key);
+        ref.on('child_changed', function(snap) {
+          var data = snap.val();
+          if (data && data._syncDevice !== self._deviceId && data._syncTs && data._syncTs > (self._lastSync || 0)) {
+            var arr = DB[key] || [];
+            var idx = arr.findIndex(function(item) { return item.id === snap.key; });
+            var clean = Object.assign({}, data);
+            delete clean._syncDevice;
+            delete clean._syncTs;
+            if (idx >= 0) { arr[idx] = clean; } else { arr.push(clean); }
+            self._lastSync = Date.now();
+            self._updateStatusUI();
+          }
+        });
+        ref.on('child_added', function(snap) {
+          var data = snap.val();
+          if (data && data._syncDevice !== self._deviceId && data._syncTs && data._syncTs > (self._lastSync || 0)) {
+            var arr = DB[key] || [];
+            if (!arr.find(function(item) { return item.id === snap.key; })) {
+              var clean = Object.assign({}, data);
+              delete clean._syncDevice;
+              delete clean._syncTs;
+              arr.push(clean);
+              self._lastSync = Date.now();
+              self._updateStatusUI();
+            }
+          }
+        });
+        self._listeners[key] = ref;
+      } catch(e) { console.warn('[GEEM_Sync] Listener error for', key, e); }
+    });
+  },
+
+  pushChange(key, record) {
+    if (!this._connected || !this._db || !record) return;
+    try {
+      var data = Object.assign({}, record);
+      data._syncDevice = this._deviceId;
+      data._syncTs = Date.now();
+      var id = record.id || record.nom || ('item_' + Date.now());
+      this._db.ref('geem/' + key + '/' + id).set(data);
+      this._lastSync = Date.now();
+      this._updateStatusUI();
+    } catch(e) { console.warn('[GEEM_Sync] Push error:', e); }
+  },
+
+  pushAll() {
+    if (!this._connected || !this._db) return;
+    var self = this;
+    var keys = ['anomalies','interventions','visites','dangers','articles','mouvements','turbines','alarms','documents','permits','lotoOperations','isoAudits','isoIncidents','stockAlerts','maintenancePlans','dossiers'];
+    var count = 0;
+    keys.forEach(function(key) {
+      var arr = DB[key] || [];
+      arr.forEach(function(record) {
+        if (record && record.id) {
+          self.pushChange(key, record);
+          count++;
+        }
+      });
+    });
+    this._lastSync = Date.now();
+    this._updateStatusUI();
+    return count;
+  },
+
+  pullAll(callback) {
+    if (!this._connected || !this._db) { if (callback) callback(0); return; }
+    var self = this;
+    var keys = ['anomalies','interventions','visites','dangers','articles','mouvements','turbines','alarms','documents','permits','lotoOperations','isoAudits','isoIncidents','stockAlerts','maintenancePlans','dossiers'];
+    var total = 0;
+    var done = 0;
+    keys.forEach(function(key) {
+      var ref = self._db.ref('geem/' + key);
+      ref.once('value', function(snap) {
+        var data = snap.val();
+        if (data) {
+          var arr = DB[key] || [];
+          Object.keys(data).forEach(function(id) {
+            var remote = data[id];
+            if (remote && remote._syncTs && remote._syncTs > (self._lastSync || 0)) {
+              var clean = Object.assign({}, remote);
+              delete clean._syncDevice;
+              delete clean._syncTs;
+              var idx = arr.findIndex(function(item) { return item.id === id; });
+              if (idx >= 0) { arr[idx] = clean; } else { arr.push(clean); }
+              total++;
+            }
+          });
+          DB[key] = arr;
+        }
+        done++;
+        if (done === keys.length) {
+          self._lastSync = Date.now();
+          self._updateStatusUI();
+          if (callback) callback(total);
+        }
+      });
+    });
+  },
+
+  _processQueue() {
+    if (!this._connected) return;
+    while (this._syncQueue.length > 0) {
+      var item = this._syncQueue.shift();
+      this.pushChange(item.key, item.record);
+    }
+  },
+
+  _updateStatusUI() {
+    var el = document.getElementById('syncStatus');
+    if (!el) return;
+    if (this._connected) {
+      el.innerHTML = '<span style="color:#10b981;">●</span> Syncé — ' + new Date(this._lastSync).toLocaleTimeString('fr-FR');
+    } else {
+      el.innerHTML = '<span style="color:#ef4444;">●</span> Hors ligne';
+    }
+  },
+
+  renderSettings() {
+    var config = this._config || {};
+    return '<div class="panel">' +
+      '<h3>' + ICONS.scada + ' Synchronisation Multi-Appareils</h3>' +
+      '<p style="color:var(--text-muted);font-size:13.5px;">Synchronisez vos données en temps réel entre votre Mac, le Netlify host, et tout autre appareil connecté. Utilise Firebase Realtime Database (gratuit : 1 Go stockage, 10 Go/mois transfert).</p>' +
+      '<div style="font-size:12px;color:var(--text-faint);margin-bottom:12px;">' +
+        '<strong>Setup :</strong><br>' +
+        '1. Créez un projet gratuit sur <a href="https://console.firebase.google.com" target="_blank" style="color:var(--accent);">Firebase Console</a><br>' +
+        '2. Ajoutez une app Web (icône &lt;/&gt;)<br>' +
+        '3. Activez Realtime Database (mode test)<br>' +
+        '4. Copiez la config ci-dessous' +
+      '</div>' +
+      '<div style="margin-bottom:10px;">' +
+        '<label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Firebase API Key</label>' +
+        '<input type="text" id="firebaseApiKey" value="' + esc(config.apiKey || '') + '" style="width:100%;max-width:500px;padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;font-size:11px;" placeholder="AIza...">' +
+      '</div>' +
+      '<div style="margin-bottom:10px;">' +
+        '<label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Database URL</label>' +
+        '<input type="text" id="firebaseDbUrl" value="' + esc(config.databaseURL || '') + '" style="width:100%;max-width:500px;padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;font-size:11px;" placeholder="https://xxx.firebaseio.com">' +
+      '</div>' +
+      '<div style="margin-bottom:10px;">' +
+        '<label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Project ID</label>' +
+        '<input type="text" id="firebaseProjectId" value="' + esc(config.projectId || '') + '" style="width:100%;max-width:500px;padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;font-size:11px;" placeholder="mon-projet">' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-top:12px;">' +
+        '<button class="btn btn-primary" id="saveFirebaseConfig">' + ICONS.check + ' Connecter</button>' +
+        '<button class="btn btn-ghost" id="disconnectFirebase">' + ICONS.danger + ' Déconnecter</button>' +
+        '<button class="btn btn-ghost" id="syncPushAll">' + ICONS.upload + ' Tout pousser</button>' +
+        '<button class="btn btn-ghost" id="syncPullAll">' + ICONS.download + ' Tout récupérer</button>' +
+        '<span id="syncStatus" style="font-size:11px;">' + (this.isConnected() ? '<span style="color:#10b981;">●</span> Connecté' : '<span style="color:#ef4444;">●</span> Déconnecté') + '</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--text-faint);margin-top:8px;">Device ID: ' + esc(this._deviceId) + '</div>' +
+    '</div>';
+  }
+};
+GEEM_Sync.init();
 
 /* =========================================================================
    GEEM INTERNET — couche réseau temps réel pour enrichissement IA
@@ -2525,6 +2766,13 @@ async function saveKey(key){
   GEEM_Events.emitDebounced(key + ':changed', DB[key]);
   // Cross-tab sync: notify other browser tabs of the change
   try{ ModuleSync.broadcastChange(key); }catch(e){}
+  // Firebase sync: push last record to cloud
+  try{
+    if(GEEM_Sync.isConnected() && DB[key] && DB[key].length > 0){
+      var lastRecord = DB[key][DB[key].length - 1];
+      if(lastRecord && lastRecord.id) GEEM_Sync.pushChange(key, lastRecord);
+    }
+  }catch(e){}
 }
 
 /* =========================================================================
@@ -12345,6 +12593,7 @@ function renderSettings(el){
         <span style="font-size:11px;color:var(--text-faint);">${GEEM_Connect.hasAnyKey() ? '✅ IA connectée — ' + (GEEM_Connect.hasKey('openrouter') ? 'OpenRouter' : '') + (GEEM_Connect.hasKey('openrouter') && GEEM_Connect.hasKey('groq') ? ' + ' : '') + (GEEM_Connect.hasKey('groq') ? 'Groq' : '') : '⚠️ Aucune clé configurée — mode hors ligne'}</span>
       </div>
     </div>
+    ${GEEM_Sync.renderSettings()}
     <div class="panel">
       <h3>Sécurité</h3>
       <p style="color:var(--text-muted);font-size:13.5px;">Protégez l'accès à l'application avec un code à 4 chiffres, demandé à chaque ouverture sur cet appareil.</p>
@@ -12481,6 +12730,38 @@ function renderSettings(el){
     GEEM_Connect.setKey('groq', gKey);
     toast(GEEM_Connect.hasAnyKey() ? 'Clés API sauvegardées — IA connectée' : 'Clés effacées — mode hors ligne');
     renderContent();
+  };
+
+  var firebaseSaveBtn = document.getElementById('saveFirebaseConfig');
+  if(firebaseSaveBtn) firebaseSaveBtn.onclick = ()=>{
+    var apiKey = document.getElementById('firebaseApiKey').value.trim();
+    var dbUrl = document.getElementById('firebaseDbUrl').value.trim();
+    var projId = document.getElementById('firebaseProjectId').value.trim();
+    if(!apiKey || !dbUrl){ toast('Remplissez au moins API Key et Database URL', true); return; }
+    GEEM_Sync.setConfig({apiKey: apiKey, databaseURL: dbUrl, projectId: projId, authDomain: projId+'.firebaseapp.com', storageBucket: projId+'.appspot.com'});
+    toast('Firebase connecté — sync active');
+    renderContent();
+  };
+  var firebaseDisconnectBtn = document.getElementById('disconnectFirebase');
+  if(firebaseDisconnectBtn) firebaseDisconnectBtn.onclick = ()=>{
+    GEEM_Sync.clearConfig();
+    toast('Firebase déconnecté');
+    renderContent();
+  };
+  var syncPushBtn = document.getElementById('syncPushAll');
+  if(syncPushBtn) syncPushBtn.onclick = ()=>{
+    if(!GEEM_Sync.isConnected()){ toast('Connectez Firebase d\'abord', true); return; }
+    var count = GEEM_Sync.pushAll();
+    toast(count + ' enregistrements poussés vers Firebase');
+  };
+  var syncPullBtn = document.getElementById('syncPullAll');
+  if(syncPullBtn) syncPullBtn.onclick = ()=>{
+    if(!GEEM_Sync.isConnected()){ toast('Connectez Firebase d\'abord', true); return; }
+    toast('Récupération en cours...');
+    GEEM_Sync.pullAll(function(count){
+      toast(count + ' enregistrements récupérés depuis Firebase');
+      renderContent();
+    });
   };
 
   document.getElementById('genPosteQr').onclick = ()=>{
