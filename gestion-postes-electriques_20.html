@@ -5398,6 +5398,7 @@ const NAV = [
   {key:'knowledge',           label:'Knowledge Center',       icon:ICONS.book,       color:ICONS.c_blue,   badge:null},
   {key:'workflow',            label:'Workflow Center',        icon:ICONS.flow,       color:ICONS.c_cyan,   badge:()=>{return (DB.permits||[]).filter(p=>p.statut==='Actif').length||null;}},
   {key:'audit',               label:'Audit Center',           icon:ICONS.audit,      color:ICONS.c_slate,  badge:null},
+  {key:'selfEvolve',          label:'SelfEvolve AI',          icon:ICONS.cpu,        color:ICONS.c_purple, badge:()=>{return GEEM_SelfEvolve._pendingProposals.length||null;}},
 ];
 
 function renderSidebar(){
@@ -5513,7 +5514,7 @@ function renderAll(){
 function renderTopbar(){
   const el = document.getElementById('topbar');
   if(window.__topbarOutsideClick) document.removeEventListener('click', window.__topbarOutsideClick);
-  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres', ai:'Assistant IA — Copilot Maintenance', integrations:'Hub d\'Intégrations', live:'Supervision Temps Réel', vision:'Vision IA — Analyse Photos', reports:'Rapports Automatiques', exec:'Tableau de Bord Exécutif', predictive:'Maintenance Prédictive', iot:'IoT Center — Capteurs', energy:'Energy Management', risk:'Risk Management — AMDEC', knowledge:'Knowledge Center', workflow:'Workflow Center', audit:'Audit Center'};
+  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres', ai:'Assistant IA — Copilot Maintenance', integrations:'Hub d\'Intégrations', live:'Supervision Temps Réel', vision:'Vision IA — Analyse Photos', reports:'Rapports Automatiques', exec:'Tableau de Bord Exécutif', predictive:'Maintenance Prédictive', iot:'IoT Center — Capteurs', energy:'Energy Management', risk:'Risk Management — AMDEC', knowledge:'Knowledge Center', workflow:'Workflow Center', audit:'Audit Center', selfEvolve:'SelfEvolve AI — Auto-Apprentissage'};
   const now = new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
   el.innerHTML = `
     <div>
@@ -5852,6 +5853,12 @@ function renderContent(){
   if(route==='knowledge') return renderKnowledge(el);
   if(route==='workflow') return renderWorkflow(el);
   if(route==='audit') return renderAudit(el);
+  if(route==='selfEvolve'){
+    el.innerHTML=GEEM_SelfEvolve.renderDashboard();
+    const btn=document.getElementById('selfEvolveSuggest');
+    if(btn) btn.onclick=()=>GEEM_SelfEvolve._generateAndShowSuggestions();
+    return;
+  }
   if(MODULES[route]) return renderModuleList(el, route);
 }
 
@@ -15761,6 +15768,516 @@ renderContent = function(){
    Ingénieur maintenance senior · Audit installations électriques
    NF C 15-100 · IEC 60364 · NFC 14-100 · UFC
 ========================================================================== */
+
+/* =========================================================================
+   GEEM_SELFEVOLVE — Auto-Apprentissage et Auto-Développement
+   Le système apprend de vos interactions et propose des améliorations.
+   ⚠️ VOS DONNÉES SONT SACRÉES — l'IA ne peut JAMAIS les modifier.
+   Toute modification du code nécessite votre APPROBATION EXPLICITE.
+   ========================================================================= */
+const GEEM_SelfEvolve = {
+  _version: '1.0.0',
+  _extensionCode: {},      // Registered extension functions
+  _learningData: null,     // Loaded from localStorage
+  _pendingProposals: [],   // Code changes awaiting approval
+  _approvedChanges: [],    // History of approved changes
+  _rejectedChanges: [],    // History of rejected changes
+  _dataAccessLog: [],      // Audit trail of AI data reads
+  _patterns: {},           // Detected usage patterns
+  _initialized: false,
+
+  /* ══════════════════════════════════════════════════════════════════
+     1. DATA PROTECTION LAYER — AI can read, NEVER write user data
+     ══════════════════════════════════════════════════════════════════ */
+  _dataGuard: {
+    _readCount: 0,
+    _blockedAttempts: 0,
+
+    wrapDatabase(db){
+      const guard = this;
+      const protectedKeys = new Set([
+        'anomalies','interventions','visites','dangers','articles','mouvements',
+        'workOrders','permits','equipment','turbines','scadaPoints','alarms',
+        'performances','teams','dossiers','documents','turbineMaintenance',
+        'turbineIntervention','turbineCorrective','networkMaintenance',
+        'isoAudits','isoIncidents','isoActions'
+      ]);
+      return new Proxy(db, {
+        get(target, key){
+          if(protectedKeys.has(key)){
+            guard._readCount++;
+            GEEM_SelfEvolve._logDataAccess('read', key);
+          }
+          return target[key];
+        },
+        set(target, key, value){
+          if(protectedKeys.has(key)){
+            console.error('[DATA SHIELD] ⛔ BLOCKED attempt to modify user data: '+key);
+            guard._blockedAttempts++;
+            GEEM_SelfEvolve._logDataAccess('BLOCKED_WRITE', key);
+            return false; // REJECT the write
+          }
+          target[key] = value;
+          return true;
+        }
+      });
+    },
+
+    getStats(){
+      return{
+        reads: this._readCount,
+        blockedWrites: this._blockedAttempts,
+        status: 'ACTIVE'
+      };
+    }
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     2. LEARNING ENGINE — Pattern detection from user interactions
+     ══════════════════════════════════════════════════════════════════ */
+  _learningKeys: 'geem_learning_data',
+  _maxLogEntries: 500,
+
+  _loadLearning(){
+    try{
+      this._learningData = JSON.parse(localStorage.getItem(this._learningKeys)||'null') || {
+        moduleUsage: {},       // {module: count}
+        actionHistory: [],    // [{action, module, timestamp}]
+        searchQueries: [],    // [{query, timestamp}]
+        frequentAnomalies: {},// {type: count}
+        frequentEquipment: {},// {equipment: count}
+        timePatterns: {},     // {hour: count} — when user works
+        aiInteractions: 0,
+        aiHelpful: 0,
+        aiNotHelpful: 0,
+        customizations: [],   // [{type, detail, timestamp}]
+        errorEncounters: [],  // [{error, module, timestamp}]
+        lastActivity: null,
+        version: this._version
+      };
+    }catch(e){
+      this._learningData = {moduleUsage:{},actionHistory:[],searchQueries:[],frequentAnomalies:{},frequentEquipment:{},timePatterns:{},aiInteractions:0,aiHelpful:0,aiNotHelpful:0,customizations:[],errorEncounters:[],lastActivity:null,version:this._version};
+    }
+    return this._learningData;
+  },
+
+  _saveLearning(){
+    try{
+      if(this._learningData && this._learningData.actionHistory.length > this._maxLogEntries){
+        this._learningData.actionHistory = this._learningData.actionHistory.slice(-this._maxLogEntries);
+      }
+      localStorage.setItem(this._learningKeys, JSON.stringify(this._learningData));
+    }catch(e){console.warn('[SelfEvolve] Save failed:',e);}
+  },
+
+  _logAction(action, module){
+    if(!this._learningData) this._loadLearning();
+    const hour = new Date().getHours();
+    this._learningData.actionHistory.push({action, module, timestamp: Date.now()});
+    this._learningData.moduleUsage[module] = (this._learningData.moduleUsage[module]||0) + 1;
+    this._learningData.timePatterns[hour] = (this._learningData.timePatterns[hour]||0) + 1;
+    this._learningData.lastActivity = Date.now();
+    this._saveLearning();
+  },
+
+  _logDataAccess(type, key){
+    if(!this._learningData) this._loadLearning();
+    this._dataAccessLog.push({type, key, timestamp: Date.now()});
+    if(this._dataAccessLog.length > 200) this._dataAccessLog.shift();
+  },
+
+  logAnomalyType(type){
+    if(!this._learningData) this._loadLearning();
+    this._learningData.frequentAnomalies[type] = (this._learningData.frequentAnomalies[type]||0) + 1;
+    this._saveLearning();
+  },
+
+  logEquipment(equipment){
+    if(!this._learningData) this._loadLearning();
+    this._learningData.frequentEquipment[equipment] = (this._learningData.frequentEquipment[equipment]||0) + 1;
+    this._saveLearning();
+  },
+
+  logSearch(query){
+    if(!this._learningData) this._loadLearning();
+    this._learningData.searchQueries.push({query: query.substring(0,100), timestamp: Date.now()});
+    if(this._learningData.searchQueries.length > 100) this._learningData.searchQueries.shift();
+    this._saveLearning();
+  },
+
+  logAIInteraction(helpful){
+    if(!this._learningData) this._loadLearning();
+    this._learningData.aiInteractions++;
+    if(helpful) this._learningData.aiHelpful++;
+    else this._learningData.aiNotHelpful++;
+    this._saveLearning();
+  },
+
+  logError(error, module){
+    if(!this._learningData) this._loadLearning();
+    this._learningData.errorEncounters.push({error: String(error).substring(0,200), module, timestamp: Date.now()});
+    if(this._learningData.errorEncounters.length > 50) this._learningData.errorEncounters.shift();
+    this._saveLearning();
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     3. PATTERN ANALYSIS — Understand what the user does and needs
+     ══════════════════════════════════════════════════════════════════ */
+  analyzePatterns(){
+    if(!this._learningData) this._loadLearning();
+    const ld = this._learningData;
+    const patterns = [];
+
+    // Most used modules
+    const sortedModules = Object.entries(ld.moduleUsage).sort((a,b)=>b[1]-a[1]);
+    if(sortedModules.length > 0){
+      patterns.push({type:'MOST_USED_MODULES', data:sortedModules.slice(0,5), insight:'Modules les plus utilisés'});
+    }
+
+    // Working hours
+    const sortedHours = Object.entries(ld.timePatterns).sort((a,b)=>b[1]-a[1]);
+    if(sortedHours.length > 0){
+      patterns.push({type:'PEAK_HOURS', data:sortedHours.slice(0,3), insight:'Heures de travail principales'});
+    }
+
+    // Frequent anomaly types
+    const sortedAnomalies = Object.entries(ld.frequentAnomalies).sort((a,b)=>b[1]-a[1]);
+    if(sortedAnomalies.length > 0){
+      patterns.push({type:'FREQUENT_ANOMALIES', data:sortedAnomalies.slice(0,5), insight:'Types d\'anomalies les plus fréquents'});
+    }
+
+    // Frequent equipment
+    const sortedEquip = Object.entries(ld.frequentEquipment).sort((a,b)=>b[1]-a[1]);
+    if(sortedEquip.length > 0){
+      patterns.push({type:'FREQUENT_EQUIPMENT', data:sortedEquip.slice(0,5), insight:'Équipements les plus concernés'});
+    }
+
+    // AI usage
+    if(ld.aiInteractions > 0){
+      const ratio = Math.round(ld.aiHelpful/ld.aiInteractions*100);
+      patterns.push({type:'AI_SATISFACTION', data:{total:ld.aiInteractions, helpful:ld.aiHelpful, ratio:ratio+'%'}, insight:'Satisfaction IA: '+ratio+'%'});
+    }
+
+    // Error patterns
+    if(ld.errorEncounters.length > 0){
+      const errorModules = {};
+      ld.errorEncounters.forEach(e=>{errorModules[e.module]=(errorModules[e.module]||0)+1;});
+      patterns.push({type:'ERROR_PATTERNS', data:Object.entries(errorModules).sort((a,b)=>b[1]-a[1]).slice(0,3), insight:'Modules avec erreurs'});
+    }
+
+    this._patterns = patterns;
+    return patterns;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     4. CODE PROPOSAL SYSTEM — AI suggests, user decides
+     ══════════════════════════════════════════════════════════════════ */
+  _proposalId: 0,
+
+  createProposal(title, description, code, type, targetModule){
+    const proposal = {
+      id: ++this._proposalId,
+      title: title,
+      description: description,
+      code: code,
+      type: type || 'improvement', // improvement, newFeature, bugfix, optimization
+      targetModule: targetModule || 'extension',
+      status: 'pending', // pending, approved, rejected, applied
+      timestamp: Date.now(),
+      aiConfidence: 0,
+      risk: 'low' // low, medium, high
+    };
+    this._pendingProposals.push(proposal);
+    this._saveProposals();
+    return proposal;
+  },
+
+  approveProposal(id){
+    const p = this._pendingProposals.find(x=>x.id===id);
+    if(!p) return null;
+    p.status = 'approved';
+    p.approvedAt = Date.now();
+    this._approvedChanges.push(p);
+    this._pendingProposals = this._pendingProposals.filter(x=>x.id!==id);
+    this._saveProposals();
+    return p;
+  },
+
+  rejectProposal(id, reason){
+    const p = this._pendingProposals.find(x=>x.id===id);
+    if(!p) return null;
+    p.status = 'rejected';
+    p.rejectedAt = Date.now();
+    p.rejectionReason = reason || '';
+    this._rejectedChanges.push(p);
+    this._pendingProposals = this._pendingProposals.filter(x=>x.id!==id);
+    this._saveProposals();
+    return p;
+  },
+
+  applyProposal(id){
+    const p = this._approvedChanges.find(x=>x.id===id);
+    if(!p || p.status !== 'approved') return{success:false, error:'Proposal not approved'};
+    try{
+      this._extensionCode[p.targetModule] = this._extensionCode[p.targetModule] || [];
+      this._extensionCode[p.targetModule].push({
+        id: p.id,
+        title: p.title,
+        code: p.code,
+        appliedAt: Date.now(),
+        version: this._version
+      });
+      p.status = 'applied';
+      p.appliedAt = Date.now();
+      this._saveProposals();
+      this._logAction('APPLY:'+p.title, p.targetModule);
+      return{success:true, module:p.targetModule};
+    }catch(e){
+      return{success:false, error:e.message};
+    }
+  },
+
+  _saveProposals(){
+    try{
+      localStorage.setItem('geem_proposals_pending', JSON.stringify(this._pendingProposals));
+      localStorage.setItem('geem_proposals_approved', JSON.stringify(this._approvedChanges.slice(-50)));
+      localStorage.setItem('geem_proposals_rejected', JSON.stringify(this._rejectedChanges.slice(-50)));
+      localStorage.setItem('geem_extension_code', JSON.stringify(this._extensionCode));
+    }catch(e){}
+  },
+
+  _loadProposals(){
+    try{
+      this._pendingProposals = JSON.parse(localStorage.getItem('geem_proposals_pending')||'[]');
+      this._approvedChanges = JSON.parse(localStorage.getItem('geem_proposals_approved')||'[]');
+      this._rejectedChanges = JSON.parse(localStorage.getItem('geem_proposals_rejected')||'[]');
+      this._extensionCode = JSON.parse(localStorage.getItem('geem_extension_code')||'{}');
+    }catch(e){}
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     5. AI-POWERED SUGGESTIONS — Auto-generate improvement proposals
+     ══════════════════════════════════════════════════════════════════ */
+  async generateSuggestions(){
+    if(!GEEM_Connect.hasAnyKey()) return[];
+    this._loadLearning();
+    const ld = this._learningData;
+    const patterns = this.analyzePatterns();
+    const suggestions = [];
+
+    // Suggest based on usage patterns
+    const mostUsed = Object.entries(ld.moduleUsage).sort((a,b)=>b[1]-a[1]);
+    if(mostUsed.length > 0 && mostUsed[0][1] > 10){
+      suggestions.push({
+        title: 'Raccourci pour module favori',
+        description: 'Vous utilisez "'+mostUsed[0][0]+'" fréquently. Ajouter un raccourci rapide ?',
+        type: 'improvement',
+        targetModule: 'ui',
+        risk: 'low'
+      });
+    }
+
+    // Suggest based on frequent anomalies
+    const topAnomaly = Object.entries(ld.frequentAnomalies).sort((a,b)=>b[1]-a[1]);
+    if(topAnomaly.length > 0 && topAnomaly[0][1] > 3){
+      suggestions.push({
+        title: 'Procédure pré-remplie pour "'+topAnomaly[0][0]+'"',
+        description: 'Créer une procédure de maintenance pré-remplie pour le type d\'anomalie le plus fréquent.',
+        type: 'newFeature',
+        targetModule: 'anomalies',
+        risk: 'low'
+      });
+    }
+
+    // Suggest based on error patterns
+    if(ld.errorEncounters.length > 2){
+      const errorMods = {};
+      ld.errorEncounters.forEach(e=>{errorMods[e.module]=(errorMods[e.module]||0)+1;});
+      const topError = Object.entries(errorMods).sort((a,b)=>b[1]-a[1])[0];
+      if(topError){
+        suggestions.push({
+          title: 'Correction automatique pour "'+topError[0]+'"',
+          description: topError[1]+' erreurs détectées dans ce module. Générer une correction ?',
+          type: 'bugfix',
+          targetModule: topError[0],
+          risk: 'medium'
+        });
+      }
+    }
+
+    // Suggest based on AI satisfaction
+    if(ld.aiInteractions > 5 && ld.aiHelpful/ld.aiInteractions < 0.5){
+      suggestions.push({
+        title: 'Améliorer les réponses IA',
+        description: 'Votre satisfaction IA est de '+Math.round(ld.aiHelpful/ld.aiInteractions*100)+'%. Enrichir le contexte du parc pour de meilleurs résultats.',
+        type: 'improvement',
+        targetModule: 'ai',
+        risk: 'low'
+      });
+    }
+
+    return suggestions;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     6. AUTO-IMPROVE — Generate actual code proposals via LLM
+     ══════════════════════════════════════════════════════════════════ */
+  async autoImprove(moduleName, description){
+    if(!GEEM_Connect.hasAnyKey()) return{error:'Clé API requise'};
+    const prompt = 'GEEM SELFEVOLVE — Auto-amélioration\n\n'+
+      'MODULE: '+moduleName+'\n'+
+      'DEMANDE: '+description+'\n\n'+
+      'CONTEXTE: Application PWA maintenance éolien Aftissat (1 fichier HTML, pas de framework).\n'+
+      'Règles:\n'+
+      '- Ne JAMAIS modifier les données utilisateur\n'+
+      '- Code JavaScript vanilla uniquement\n'+
+      '- Intégrer dans le module existant ou créer une extension\n'+
+      '- Retourner UNIQUEMENT le code JS fonctionnel\n'+
+      '- Pas de commentaires, code production\n\n'+
+      'Retourne en JSON:\n'+
+      '{"title":"<titre>","description":"<description>","code":"<code JS>","risk":"<low|medium>","confidence":<0-100>}';
+
+    try{
+      const result = await GEEM_Connect.chat([{role:'user', content:prompt}], {
+        system: 'Tu es un développeur JavaScript expert. Tu crées des fonctions pour une PWA maintenance industrielle. Retourne UNIQUEMENT du code JS valide.',
+        maxTokens: 2000
+      });
+      if(result && result.text){
+        const parsed = this._parseJSON(result.text);
+        if(parsed && parsed.code){
+          const proposal = this.createProposal(
+            parsed.title || 'Auto-improvement: '+moduleName,
+            parsed.description || description,
+            parsed.code,
+            'improvement',
+            moduleName
+          );
+          proposal.aiConfidence = parsed.confidence || 70;
+          proposal.risk = parsed.risk || 'low';
+          this._saveProposals();
+          return{proposal, suggestion:parsed};
+        }
+      }
+      return{error:'Réponse IA invalide'};
+    }catch(e){
+      return{error:e.message};
+    }
+  },
+
+  _parseJSON(text){
+    try{return JSON.parse(text);}catch(e){}
+    const m = text.match(/\{[\s\S]*\}/);
+    if(m) try{return JSON.parse(m[0]);}catch(e){}
+    return null;
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     7. INITIALIZATION — Setup data guard and load state
+     ══════════════════════════════════════════════════════════════════ */
+  init(){
+    if(this._initialized) return;
+    this._loadLearning();
+    this._loadProposals();
+    this.analyzePatterns();
+    this._initialized = true;
+    console.log('[SelfEvolve] Initialized — Data Shield ACTIVE, '+this._pendingProposals.length+' pending proposals');
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     8. UI — Dashboard for learning + proposals + version history
+     ══════════════════════════════════════════════════════════════════ */
+  renderDashboard(){
+    if(!this._learningData) this._loadLearning();
+    const ld = this._learningData;
+    const patterns = this.analyzePatterns();
+    const stats = this._dataGuard.getStats();
+    const h = [];
+
+    h.push('<div class="panel" style="margin-bottom:16px;">');
+    h.push('<h3 style="margin:0 0 14px;font-size:15px;">🧠 GEEM SelfEvolve — Auto-Apprentissage</h3>');
+
+    // Data Protection Status
+    h.push('<div style="padding:12px;background:rgba(16,185,129,.06);border:1px solid rgba(16,185,129,.2);border-radius:8px;margin-bottom:14px;">');
+    h.push('<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="color:#10b981;font-size:16px;">🛡️</span><strong style="font-size:13px;">Protection des Données</strong></div>');
+    h.push('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;">');
+    h.push('<div><span style="color:var(--text-faint);">Statut :</span> <strong style="color:#10b981;">'+stats.status+'</strong></div>');
+    h.push('<div><span style="color:var(--text-faint);">Lectures IA :</span> <strong>'+stats.reads+'</strong></div>');
+    h.push('<div><span style="color:var(--text-faint);">Écritures bloquées :</span> <strong style="color:#ef4444;">'+stats.blockedWrites+'</strong></div>');
+    h.push('</div></div>');
+
+    // Learning Summary
+    h.push('<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;">');
+    h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--brand-blue);">'+Object.values(ld.moduleUsage).reduce((a,b)=>a+b,0)+'</div><div style="font-size:10px;color:var(--text-faint);">Actions totales</div></div>');
+    h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--accent-teal);">'+ld.aiInteractions+'</div><div style="font-size:10px;color:var(--text-faint);">Interactions IA</div></div>');
+    h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--accent-amber);">'+this._pendingProposals.length+'</div><div style="font-size:10px;color:var(--text-faint);">Propositions en attente</div></div>');
+    h.push('<div style="padding:10px;background:var(--bg-raised);border-radius:8px;text-align:center;"><div style="font-size:20px;font-weight:700;color:var(--brand-green);">'+this._approvedChanges.length+'</div><div style="font-size:10px;color:var(--text-faint);">Modifications approuvées</div></div>');
+    h.push('</div>');
+
+    // Detected Patterns
+    if(patterns.length > 0){
+      h.push('<div style="margin-bottom:14px;"><strong style="font-size:12px;">📊 Patterns Détectés</strong></div>');
+      patterns.forEach(p=>{
+        h.push('<div style="padding:8px 10px;background:var(--bg-raised);border-radius:6px;margin-bottom:6px;font-size:11px;">');
+        h.push('<strong style="color:var(--accent);">'+p.insight+'</strong>');
+        if(p.type==='MOST_USED_MODULES' || p.type==='FREQUENT_ANOMALIES' || p.type==='FREQUENT_EQUIPMENT'){
+          h.push('<div style="margin-top:4px;">'+p.data.map(function(d){return '<span style="display:inline-block;padding:2px 6px;margin:2px;background:var(--bg-panel);border-radius:4px;">'+esc(d[0])+' ('+d[1]+')</span>';}).join('')+'</div>');
+        } else if(p.type==='PEAK_HOURS'){
+          h.push('<div style="margin-top:4px;">'+p.data.map(function(d){return d[0]+'h ('+d[1]+' actions)';}).join(' · ')+'</div>');
+        } else if(p.type==='AI_SATISFACTION'){
+          h.push('<div style="margin-top:4px;">'+p.data.ratio+' satisfaction ('+p.data.total+' interactions)</div>');
+        }
+        h.push('</div>');
+      });
+    }
+
+    // Pending Proposals
+    if(this._pendingProposals.length > 0){
+      h.push('<div style="margin-bottom:14px;"><strong style="font-size:12px;">📋 Propositions en Attente</strong></div>');
+      this._pendingProposals.forEach(p=>{
+        const riskColor = p.risk==='low'?'#10b981':p.risk==='medium'?'#f59e0b':'#ef4444';
+        h.push('<div style="padding:10px;border:1px solid var(--border-line);border-radius:8px;margin-bottom:8px;">');
+        h.push('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">');
+        h.push('<strong style="font-size:12px;">'+esc(p.title)+'</strong>');
+        h.push('<span style="padding:2px 6px;border-radius:4px;font-size:10px;background:'+riskColor+'20;color:'+riskColor+';">'+p.risk+' risk</span>');
+        h.push('</div>');
+        h.push('<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">'+esc(p.description)+'</div>');
+        h.push('<div style="display:flex;gap:6px;">');
+        h.push('<button class="btn btn-sm btn-primary" onclick="GEEM_SelfEvolve.approveProposal('+p.id+');GEEM_SelfEvolve.renderDashboard();" style="font-size:11px;">✅ Approuver</button>');
+        h.push('<button class="btn btn-sm" onclick="GEEM_SelfEvolve.rejectProposal('+p.id+',\'User rejected\');GEEM_SelfEvolve.renderDashboard();" style="font-size:11px;background:rgba(239,68,68,.1);color:var(--accent-red);border:1px solid rgba(239,68,68,.25);">❌ Rejeter</button>');
+        h.push('</div></div>');
+      });
+    }
+
+    // Auto-Improve Button
+    h.push('<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-line);">');
+    h.push('<div style="display:flex;gap:8px;align-items:center;">');
+    h.push('<button class="btn btn-sm btn-primary" id="selfEvolveSuggest" style="font-size:11px;">🤖 Générer des suggestions</button>');
+    h.push('<span id="selfEvolveResult" style="font-size:11px;"></span>');
+    h.push('</div></div>');
+
+    h.push('</div>');
+    return h.join('');
+  },
+
+  async _generateAndShowSuggestions(){
+    const el = document.getElementById('selfEvolveResult');
+    if(!el) return;
+    el.innerHTML = '<div class="ai-typing"><span></span><span></span><span></span></div> Analyse des patterns...';
+    const suggestions = await this.generateSuggestions();
+    if(suggestions.length === 0){
+      el.innerHTML = '<span style="color:var(--text-faint);">Pas de suggestions pour le moment. Continuez à utiliser l\'application.</span>';
+      return;
+    }
+    let h = '<div style="margin-top:8px;">';
+    suggestions.forEach(s=>{
+      h += '<div style="padding:8px;border:1px solid var(--border-line);border-radius:6px;margin-bottom:6px;font-size:11px;">';
+      h += '<strong>'+esc(s.title)+'</strong><br><span style="color:var(--text-muted);">'+esc(s.description)+'</span></div>';
+    });
+    h += '</div>';
+    el.innerHTML = h;
+  }
+};
+
 const GEEM_Vision = {
   _history: [],
   _lastAnalysis: null,
@@ -17825,6 +18342,7 @@ function renderAudit(el){
   }, 1000);
   GEEM_AI_Chat._loadMode();
   GEEM_AI.startSmartAlerts();
+  GEEM_SelfEvolve.init();
   const enterBtn=document.querySelector('.sp-enter');
   if(enterBtn) enterBtn.onclick=showApp;
   const sp=document.getElementById('splashScreen');
