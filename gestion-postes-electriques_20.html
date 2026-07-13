@@ -1345,6 +1345,23 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
   <button class="btn btn-ghost btn-sm" id="pwaDismissBtn">Plus tard</button>
 </div>
 
+<div id="aiFloatingBtn" style="position:fixed;bottom:24px;right:24px;z-index:9999;display:none;" title="Assistant IA rapide">
+  <button onclick="GEEM_AI._toggleFloatingPanel()" style="width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;box-shadow:0 4px 20px rgba(99,102,241,.4);cursor:pointer;font-size:24px;display:flex;align-items:center;justify-content:center;transition:transform .2s;" onmouseenter="this.style.transform='scale(1.1)'" onmouseleave="this.style.transform='scale(1)'">🧠</button>
+</div>
+<div id="aiFloatingPanel" style="display:none;position:fixed;bottom:90px;right:24px;z-index:9998;width:340px;max-height:460px;background:var(--bg-panel);border:1px solid var(--border-line);border-radius:14px;box-shadow:0 8px 40px rgba(0,0,0,.2);overflow:hidden;">
+  <div style="padding:12px 14px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;display:flex;justify-content:space-between;align-items:center;">
+    <strong style="font-size:13px;">🧠 IA Rapide — Aftissat</strong>
+    <button onclick="GEEM_AI._toggleFloatingPanel()" style="background:none;border:none;color:white;font-size:18px;cursor:pointer;">&times;</button>
+  </div>
+  <div style="padding:10px;display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--border-line);">
+    <button class="btn btn-sm" onclick="GEEM_AI._floatAction('diagnostic')" style="font-size:10px;padding:4px 8px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.2);border-radius:6px;cursor:pointer;">🩺 Diagnostic</button>
+    <button class="btn btn-sm" onclick="GEEM_AI._floatAction('summary')" style="font-size:10px;padding:4px 8px;background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.2);border-radius:6px;cursor:pointer;">📊 Résumé</button>
+    <button class="btn btn-sm" onclick="GEEM_AI._floatAction('alarms')" style="font-size:10px;padding:4px 8px;background:rgba(236,72,153,.1);border:1px solid rgba(236,72,153,.2);border-radius:6px;cursor:pointer;">🔔 Alarmes</button>
+    <button class="btn btn-sm" onclick="GEEM_AI._floatAction('predict')" style="font-size:10px;padding:4px 8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);border-radius:6px;cursor:pointer;">🔮 Prédiction</button>
+  </div>
+  <div id="aiFloatResult" style="padding:12px;font-size:11px;color:var(--text-secondary);max-height:340px;overflow-y:auto;">Sélectionnez une analyse rapide.</div>
+</div>
+
 <script>
 /* =========================================================================
    SPLASH SCREEN — Particules + Compteurs
@@ -3509,6 +3526,57 @@ const GEEM_AI = {
     var prompt='CYCLE DE VIE ÉQUIPEMENTS — Parc Aftissat\n\nÉQUIPEMENTS ('+equipment.length+'):\n'+(eqSummary||'Aucun équipé enregistré')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse du cycle de vie en JSON:\n{"resume":"<synthèse>","equipements_critiques":[{"nom":"<nom>","age":"<ans>","etat":"<Moyen|Dégradé|Critique>","risque":"<risque>","fin_prevue":"<date>","action":"<remplacement|révision|maintenance>","cout":<MAD>}],"obsolescence":[{"nom":"<nom>","raison":"<raison>","alternative":"<alternative>","delai":"<délai>"}],"budget_remplacement":<MAD>,"plan_maintenance_lifecycle":[{"equipement":"<nom>","travaux":["<travail>"],"periode":"<période>","budget":<MAD>}]}';
     var r=await this._callLLM(prompt,{system:'Ingénieur fiabilité et gestion du cycle de vie équipements. ISO 55001, analyse LCC, MTBF prédictif.',maxTokens:2500});
     return this._parseAIJSON(r);
+  },
+
+  async aiVisitsAnalysis(){
+    var visites=(DB.visites||[]);
+    var conformes=visites.filter(function(v){return v.resultat==='Conforme';});
+    var nonConformes=visites.filter(function(v){return v.resultat==='Non conforme';});
+    var enRetard=visites.filter(function(v){return v.prochaineDatePrevue&&v.prochaineDatePrevue<todayISO();});
+    var summary=visites.map(function(v,i){return (i+1)+'. ['+(v.resultat||'?')+'/'+(v.typeVisite||'?')+'] '+(v.poste||'N/A')+' — '+(v.description||v.observation||'')+' (prochaine: '+(v.prochaineDatePrevue||'N/A')+')';}).join('\n');
+    var prompt='ANALYSE VISITES TPE — Parc Aftissat\n\nSTATISTIQUES:\n- Total: '+visites.length+'\n- Conformes: '+conformes.length+' ('+Math.round(conformes.length/Math.max(1,visites.length)*100)+'%)\n- Non conformes: '+nonConformes.length+' ('+Math.round(nonConformes.length/Math.max(1,visites.length)*100)+'%)\n- En retard: '+enRetard.length+'\n\nVISITES:\n'+(summary||'Aucune')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse en JSON:\n{"score_conformite":<0-100>,"resume":"<synthèse>","tendance":"<amelioration|stagnation|degradation>","non_conformites_critiques":[{"poste":"<poste>","description":"<description>","action":"<action>","delai":"<délai>"}],"visites_a_planifier":[{"poste":"<poste>","type":"<type>","date_suggeree":"<date>","raison":"<raison>"}],"recommandations":["<recommandation>"],"taux_preventif":<%>,"prochain_cycle":"<description>"}';
+    var r=await this._callLLM(prompt,{system:'Responsable maintenance préventive. Normes ISO 55001, NF C 18-510, inspections TPE.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  _floatingOpen:false,
+  _toggleFloatingPanel(){
+    this._floatingOpen=!this._floatingOpen;
+    var panel=document.getElementById('aiFloatingPanel');
+    if(panel) panel.style.display=this._floatingOpen?'block':'none';
+  },
+  async _floatAction(type){
+    var el=document.getElementById('aiFloatResult');if(!el)return;
+    if(!GEEM_Connect.hasAnyKey()){el.innerHTML='<span style="color:var(--accent-red);">Configurez une clé API dans Paramètres</span>';return;}
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div>';
+    var data;
+    if(type==='diagnostic') data=await this.aiDiagnose('Diagnostic rapide depuis bouton flottant');
+    else if(type==='summary') data=await this.aiExecutiveSummary();
+    else if(type==='alarms') data=await this.aiCorrelateAlarms();
+    else if(type==='predict') data=await this.aiPredictiveMaintenance();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Erreur IA</span>';return;}
+    var h='<div style="padding:4px 0;">';
+    if(type==='diagnostic'){
+      h+='<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Diagnostic</div>';
+      if(data.severite) h+='<div>Sévérité: <strong>'+esc(data.severite)+'</strong></div>';
+      if(data.diagnostic) h+='<div style="margin-top:4px;">'+esc(data.diagnostic)+'</div>';
+      if(data.actions_recommandees) h+='<div style="margin-top:4px;">'+data.actions_recommandees.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';
+    } else if(type==='summary'){
+      h+='<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Résumé Exécutif</div>';
+      if(data.score_global!=null) h+='<div>Score: <strong>'+data.score_global+'/100</strong></div>';
+      if(data.resume_direction) h+='<div style="margin-top:4px;">'+esc(data.resume_direction)+'</div>';
+    } else if(type==='alarms'){
+      h+='<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Corrélation Alarmes</div>';
+      if(data.resume) h+='<div>'+esc(data.resume)+'</div>';
+      if(data.groupes) h+='<div style="margin-top:4px;">'+data.groupes.length+' groupe(s) détecté(s)</div>';
+    } else if(type==='predict'){
+      h+='<div style="font-weight:700;color:var(--accent);margin-bottom:4px;">Prédictions</div>';
+      if(data.resume) h+='<div>'+esc(data.resume)+'</div>';
+      if(data.predictions) h+='<div style="margin-top:4px;">'+data.predictions.length+' prédiction(s)</div>';
+      if(data.budget_total) h+='<div>Budget: '+data.budget_total.toLocaleString('fr-FR')+' DH</div>';
+    }
+    h+='</div>';
+    el.innerHTML=h;
   }
 };
 
@@ -5085,6 +5153,8 @@ function renderAll(){
   renderTopbar();
   renderContent();
   enhanceAccessibility(document.getElementById('sidebar'));
+  var fab=document.getElementById('aiFloatingBtn');
+  if(fab) fab.style.display=GEEM_Connect.hasAnyKey()?'block':'none';
 }
 
 function renderTopbar(){
@@ -6274,6 +6344,13 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
     </div>` : ''}
     ${moduleKey==='dangers' ? renderDangerMatrix() : ''}
     ${moduleKey==='visites' ? renderVisitesConformityPanel() : ''}
+    ${moduleKey==='visites' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #0ea5e9;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🔍 Analyse IA des visites TPE</h3>
+        <button class="btn btn-sm" id="aiVisitsAnalysis" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);color:white;border:none;">⚡ Analyser visites</button>
+      </div>
+      <div id="aiVisitsResult" style="font-size:12px;color:var(--text-faint);">Analyse conformité, tendances, et suggestions de planification.</div>
+    </div>` : ''}
     ${moduleKey==='workOrders' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #8b5cf6;margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <h3 style="margin:0;font-size:13px;">🎯 Priorisation IA des ordres de travail</h3>
@@ -6512,6 +6589,35 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
       });
     }
     if(data.budget_remplacement) h+='<div style="margin-top:8px;padding:6px 10px;background:rgba(20,184,166,.08);border-radius:4px;font-size:12px;font-weight:600;">💰 Budget remplacement: '+data.budget_remplacement.toLocaleString('fr-FR')+' DH</div>';
+    el.innerHTML=h;
+  };
+  const aiVisitsAnalysis=document.getElementById('aiVisitsAnalysis');
+  if(aiVisitsAnalysis) aiVisitsAnalysis.onclick=async()=>{
+    const el=document.getElementById('aiVisitsResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse visites TPE en cours…';
+    const data=await GEEM_AI.aiVisitsAnalysis();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse visites indisponible</span>';return;}
+    let h='';
+    var scoreColor=(data.score_conformite||0)>70?'var(--brand-green)':(data.score_conformite||0)>40?'var(--accent-amber)':'var(--accent-red)';
+    h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:20px;font-weight:700;color:'+scoreColor+';">'+(data.score_conformite||0)+'/100</div><div style="font-size:9px;color:var(--text-faint);">Conformité</div></div>';
+    if(data.tendance) h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:14px;font-weight:700;color:var(--accent);">'+esc(data.tendance==='amelioration'?'↗ Amélioration':data.tendance==='degradation'?'↘ Dégradation':'→ Stagnation')+'</div><div style="font-size:9px;color:var(--text-faint);">Tendance</div></div>';
+    if(data.taux_preventif!=null) h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:14px;font-weight:700;">'+data.taux_preventif+'%</div><div style="font-size:9px;color:var(--text-faint);">Taux préventif</div></div>';
+    h+='</div>';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #0ea5e9;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.non_conformites_critiques&&data.non_conformites_critiques.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">⚠️ Non-conformités critiques</div>';
+      data.non_conformites_critiques.forEach(function(nc){
+        h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:rgba(239,68,68,.04);font-size:11px;border-left:3px solid var(--accent-red);"><strong>'+esc(nc.poste||'')+'</strong> — '+esc(nc.description||'')+'<div style="font-size:10px;color:var(--text-faint);">→ '+esc(nc.action||'')+' · '+esc(nc.delai||'')+'</div></div>';
+      });
+    }
+    if(data.visites_a_planifier&&data.visites_a_planifier.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">📅 Visites à planifier</div>';
+      data.visites_a_planifier.forEach(function(v){
+        h+='<div style="padding:5px 8px;margin-bottom:3px;border-radius:4px;background:rgba(14,165,233,.04);font-size:11px;"><strong>'+esc(v.poste||'')+'</strong> — '+esc(v.type||'')+' <span style="color:var(--text-faint);">'+esc(v.date_suggeree||'')+'</span><div style="font-size:10px;color:var(--text-faint);">'+esc(v.raison||'')+'</div></div>';
+      });
+    }
+    if(data.recommandations&&data.recommandations.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>💡 Recommandations:</strong><br>'+data.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
     el.innerHTML=h;
   };
   el.querySelectorAll('thead th[data-sort-key]').forEach(th=>{
