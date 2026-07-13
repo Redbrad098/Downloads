@@ -1303,7 +1303,7 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
   </div>
 </div>
 <div id="connStatus" class="online" role="status" aria-live="polite"><div class="conn-dot"></div><span class="conn-text">En ligne</span></div>
-<div id="syncStatus" style="position:fixed;bottom:12px;right:120px;font-size:10px;color:var(--text-faint);background:var(--bg-panel);padding:4px 8px;border-radius:6px;border:1px solid var(--border-line);z-index:9999;display:flex;align-items:center;gap:4px;" role="status">${GEEM_Sync.isConnected()?'<span style="color:#10b981;">●</span> Syncé':'<span style="color:#ef4444;">●</span> Hors sync'}</div>
+<div id="syncStatus" style="position:fixed;bottom:12px;right:120px;font-size:10px;color:var(--text-faint);background:var(--bg-panel);padding:4px 8px;border-radius:6px;border:1px solid var(--border-line);z-index:9999;display:flex;align-items:center;gap:4px;" role="status"><span style="color:#ef4444;">●</span> Hors sync</div>
 <div id="appFooter" role="contentinfo">
   <div class="footer-cols">
     <div class="footer-col">
@@ -1328,11 +1328,11 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
       <div class="footer-heading">À propos</div>
       <span class="footer-text">Créé par EL ABBASSI Mohamed</span>
       <span class="footer-text">EEM/Nareva — Boujdour, Maroc</span>
-      <span class="footer-text">GEEM v2.0 — ${new Date().getFullYear()}</span>
+      <span class="footer-text">GEEM v2.0 — 2025</span>
     </div>
   </div>
   <div class="footer-bottom">
-    <span>GEEM © ${new Date().getFullYear()} — Parc Éolien Aftissat 401.6 MW · EEM/Nareva · Tous droits réservés</span>
+    <span>GEEM © 2025 — Parc Éolien Aftissat 401.6 MW · EEM/Nareva · Tous droits réservés</span>
   </div>
 </div>
 
@@ -2221,7 +2221,6 @@ const GEEM_Sync = {
   }
 };
 GEEM_Sync.init();
-GEEM_AI_Chat._loadMode();
 
 /* =========================================================================
    GEEM INTERNET — couche réseau temps réel pour enrichissement IA
@@ -15592,6 +15591,7 @@ function renderAudit(el){
       GEEM_Events.on(k+':changed', ()=> GEEM_Notifications.scan());
     });
   }, 1000);
+  GEEM_AI_Chat._loadMode();
   const enterBtn=document.querySelector('.sp-enter');
   if(enterBtn) enterBtn.onclick=showApp;
   const sp=document.getElementById('splashScreen');
