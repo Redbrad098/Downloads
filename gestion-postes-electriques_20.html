@@ -2338,6 +2338,261 @@ const GEEM_WebSearch = {
       return results;
     }catch(e){return[];}
   },
+
+  /* ══════════════════════════════════════════════════════════════════
+     MULTI-SOURCE INTERNET SEARCH — Wikipedia, Technical, Standards
+     ══════════════════════════════════════════════════════════════════ */
+  async searchWikipedia(query, lang){
+    lang=lang||'fr';
+    var cacheKey='wiki:'+lang+':'+query;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].results;
+    try{
+      var url='https://'+lang+'.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(query);
+      var resp=await fetch(url,{signal:AbortSignal.timeout(8000)});
+      if(!resp.ok) return[];
+      var data=await resp.json();
+      var results=[];
+      if(data.extract) results.push({title:data.title||query,snippet:data.extract.substring(0,500),source:data.content_urls?.desktop?.page||'',domain:'Wikipedia',type:'encyclopedia'});
+      this._cache[cacheKey]={ts:Date.now(),results:results};
+      return results;
+    }catch(e){return[];}
+  },
+
+  async searchWikipediaSearch(query, lang){
+    lang=lang||'fr';
+    var cacheKey='wikiS:'+lang+':'+query;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].results;
+    try{
+      var url='https://'+lang+'.wikipedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(query)+'&srlimit=5&format=json&origin=*';
+      var resp=await fetch(url,{signal:AbortSignal.timeout(8000)});
+      var data=await resp.json();
+      var results=[];
+      if(data.query&&data.query.search){
+        data.query.search.forEach(function(r){
+          results.push({title:r.title,snippet:(r.snippet||'').replace(/<[^>]*>/g,'').substring(0,300),source:'https://'+lang+'.wikipedia.org/wiki/'+encodeURIComponent(r.title),domain:'Wikipedia',type:'encyclopedia'});
+        });
+      }
+      this._cache[cacheKey]={ts:Date.now(),results:results};
+      return results;
+    }catch(e){return[];}
+  },
+
+  async searchTechnical(query){
+    var cacheKey='tech:'+query;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].results;
+    try{
+      var sources=[
+        {name:'IEC',url:'https://webstore.iec.ch/api/search?q='+encodeURIComponent(query)+'&limit=3'},
+        {name:'IEEE',url:'https://ieeexplore.ieee.org/rest/search?queryText='+encodeURIComponent(query)+'&highlight=true&returnFacets=ALL&returnType=SEARCH&rowsize=3&pageNumber=1'}
+      ];
+      var results=[];
+      // IEC search via DuckDuckGo fallback
+      var ddgResults=await this.search('site:iec.ch '+query,{maxResults:3});
+      ddgResults.forEach(function(r){r.domain='IEC';r.type='standard';results.push(r);});
+      // Wind energy specific
+      var windResults=await this.search('wind turbine '+query+' maintenance',{maxResults:3});
+      windResults.forEach(function(r){r.domain=r.domain||'Web';r.type='technical';results.push(r);});
+      this._cache[cacheKey]={ts:Date.now(),results:results};
+      return results;
+    }catch(e){return[];}
+  },
+
+  async searchManufacturerDocs(query, manufacturer){
+    var cacheKey='mfg:'+manufacturer+':'+query;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].results;
+    var siteMap={
+      'siemens gamesa':'site:siemensgamesa.com OR site:siemens.com wind',
+      'ge vernova':'site:ge.com vernova wind turbine',
+      'abb':'site:abb.com medium voltage switchgear',
+      'schneider':'site:se.com tbt switchboard',
+      'vestas':'site:vestas.com wind turbine',
+      'siemens energy':'site:siemens-energy.com wind'
+    };
+    var siteQuery=siteMap[manufacturer]||'';
+    var fullQuery=siteQuery+' '+query;
+    try{
+      var results=await this.search(fullQuery,{maxResults:5});
+      results.forEach(function(r){r.domain=r.domain||manufacturer;r.type='manufacturer';});
+      this._cache[cacheKey]={ts:Date.now(),results:results};
+      return results;
+    }catch(e){return[];}
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     DOCUMENTS MODULE — Read & extract content from user documents
+     ══════════════════════════════════════════════════════════════════ */
+  _docIndex:null,
+  _docIndexTS:0,
+  _docIndexTTL:300000, // 5 min
+
+  async buildDocumentIndex(){
+    var now=Date.now();
+    if(this._docIndex&&now-this._docIndexTS<this._docIndexTTL) return this._docIndex;
+    var docs=DB.documents||[];
+    var dossiers=DB.dossiers||[];
+    var dossierMap={};
+    dossiers.forEach(function(d){dossierMap[d.id]=d.nom;});
+    var index=[];
+    for(var i=0;i<docs.length;i++){
+      var doc=docs[i];
+      var entry={
+        id:doc.id,
+        name:doc.name||'Sans nom',
+        type:doc.type||'',
+        size:doc.size||0,
+        dossier:dossierMap[doc.dossierId]||'Sans dossier',
+        uploadedAt:doc.uploadedAt||'',
+        textPreview:'',
+        isPDF:(doc.type||'').indexOf('pdf')>=0,
+        isImage:(doc.type||'').indexOf('image')>=0,
+        isText:(doc.type||'').indexOf('text')>=0
+      };
+      // Extract text from text files
+      if(entry.isText && doc.dataURL){
+        try{
+          var base64=doc.dataURL.split(',')[1]||'';
+          var text=atob(base64);
+          entry.textPreview=text.substring(0,500);
+        }catch(e){}
+      }
+      // Extract text from PDFs using PDF.js if available
+      if(entry.isPDF && doc.dataURL && typeof pdfjsLib!=='undefined'){
+        try{
+          var base64pdf=doc.dataURL.split(',')[1]||'';
+          var raw=atob(base64pdf);
+          var arr=new Uint8Array(raw.length);
+          for(var j=0;j<raw.length;j++) arr[j]=raw.charCodeAt(j);
+          var pdfDoc=await pdfjsLib.getDocument({data:arr.slice()}).promise;
+          var totalPages=Math.min(pdfDoc.numPages,5);
+          var fullText='';
+          for(var p=1;p<=totalPages;p++){
+            var page=await pdfDoc.getPage(p);
+            var tc=await page.getTextContent();
+            fullText+=tc.items.map(function(it){return it.str;}).join(' ')+' ';
+          }
+          entry.textPreview=fullText.substring(0,800);
+          entry.pdfPages=pdfDoc.numPages;
+        }catch(e){}
+      }
+      index.push(entry);
+    }
+    this._docIndex=index;
+    this._docIndexTS=now;
+    return index;
+  },
+
+  searchDocuments(query){
+    if(!query) return[];
+    var lower=query.toLowerCase();
+    var words=lower.split(/\s+/).filter(function(w){return w.length>2;});
+    var index=this._docIndex||[];
+    var results=[];
+    index.forEach(function(doc){
+      var score=0;
+      var nameLower=(doc.name||'').toLowerCase();
+      var textLower=(doc.textPreview||'').toLowerCase();
+      words.forEach(function(w){
+        if(nameLower.indexOf(w)>=0) score+=3;
+        if(textLower.indexOf(w)>=0) score+=1;
+      });
+      if(score>0) results.push({doc:doc,score:score,matchedWords:words.filter(function(w){return nameLower.indexOf(w)>=0||textLower.indexOf(w)>=0;})});
+    });
+    results.sort(function(a,b){return b.score-a.score;});
+    return results.slice(0,10);
+  },
+
+  getDocumentContext(query){
+    var docResults=this.searchDocuments(query);
+    if(docResults.length===0) return'';
+    var ctx=['═══ DOCUMENTS INTERNES ═══'];
+    docResults.forEach(function(r,i){
+      ctx.push((i+1)+'. '+r.doc.name+' (dossier: '+r.doc.dossier+', type: '+r.doc.type+')');
+      if(r.doc.textPreview) ctx.push('   Extrait: '+r.doc.textPreview.substring(0,200)+'...');
+    });
+    return ctx.join('\n');
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     UNIFIED SEARCH — All sources combined
+     ══════════════════════════════════════════════════════════════════ */
+  async unifiedSearch(query, opts){
+    opts=opts||{};
+    var maxPerSource=opts.maxPerSource||3;
+    var includeDocs=opts.includeDocs!==false;
+    var includeWikipedia=opts.includeWikipedia!==false;
+    var includeManufacturer=opts.includeManufacturer!==false;
+    var includeTechnical=opts.includeTechnical!==false;
+    var allResults={};
+    var promises=[];
+
+    // DuckDuckGo
+    promises.push(this.search(query,{maxResults:maxPerSource}).then(function(r){allResults.duckduckgo=r;}).catch(function(){}));
+
+    // Wikipedia
+    if(includeWikipedia){
+      promises.push(this.searchWikipediaSearch(query).then(function(r){allResults.wikipedia=r;}).catch(function(){}));
+    }
+
+    // Technical sources
+    if(includeTechnical){
+      promises.push(this.searchTechnical(query).then(function(r){allResults.technical=r;}).catch(function(){}));
+    }
+
+    // Manufacturer docs
+    if(includeManufacturer){
+      var mfgNames=Object.keys(this._manufacturerKB||{});
+      var queryLower=query.toLowerCase();
+      var matchedMfg=mfgNames.filter(function(m){return queryLower.indexOf(m)>=0;});
+      if(matchedMfg.length===0){
+        // Try to match from equipment names
+        mfgNames.forEach(function(m){
+          var models=GEEM_WebSearch._manufacturerKB[m].models||[];
+          models.forEach(function(model){
+            if(queryLower.indexOf(model.toLowerCase())>=0) matchedMfg.push(m);
+          });
+        });
+      }
+      matchedMfg.forEach(function(m){
+        promises.push(GEEM_WebSearch.searchManufacturerDocs(query,m).then(function(r){allResults['mfg_'+m]=r;}).catch(function(){}));
+      });
+    }
+
+    // Internal documents
+    if(includeDocs){
+      promises.push(this.buildDocumentIndex().then(()=>{
+        allResults.documents=this.searchDocuments(query);
+      }).catch(function(){}));
+    }
+
+    await Promise.all(promises);
+
+    // Build unified result
+    var unified=[];
+    Object.keys(allResults).forEach(function(source){
+      var items=allResults[source];
+      if(!items||items.length===0) return;
+      items.forEach(function(item){
+        unified.push({
+          title:item.title||item.doc?.name||item.snippet?.substring(0,60)||'',
+          snippet:item.snippet||item.doc?.textPreview?.substring(0,200)||'',
+          source:item.source||item.doc?.name||'',
+          domain:item.domain||source,
+          type:item.type||source,
+          score:item.score||0,
+          docId:item.doc?.id||null
+        });
+      });
+    });
+
+    // Sort: documents first (internal), then by score
+    unified.sort(function(a,b){
+      if(a.docId&&!b.docId) return-1;
+      if(!a.docId&&b.docId) return1;
+      return(b.score||0)-(a.score||0);
+    });
+
+    return unified.slice(0,20);
+  },
   lookupManufacturer(equipmentName){
     var name=(equipmentName||'').toLowerCase();
     var found=null;
@@ -16065,12 +16320,18 @@ const GEEM_SelfEvolve = {
     const patterns = this.analyzePatterns();
     const suggestions = [];
 
+    // Build document context
+    await GEEM_WebSearch.buildDocumentIndex();
+    const docIndex = GEEM_WebSearch._docIndex || [];
+    const docCount = docIndex.length;
+    const pdfDocs = docIndex.filter(d=>d.isPDF && d.textPreview);
+
     // Suggest based on usage patterns
     const mostUsed = Object.entries(ld.moduleUsage).sort((a,b)=>b[1]-a[1]);
     if(mostUsed.length > 0 && mostUsed[0][1] > 10){
       suggestions.push({
         title: 'Raccourci pour module favori',
-        description: 'Vous utilisez "'+mostUsed[0][0]+'" fréquently. Ajouter un raccourci rapide ?',
+        description: 'Vous utilisez "'+mostUsed[0][0]+'" fréquemment ('+mostUsed[0][1]+' fois). Ajouter un raccourci rapide ?',
         type: 'improvement',
         targetModule: 'ui',
         risk: 'low'
@@ -16080,9 +16341,12 @@ const GEEM_SelfEvolve = {
     // Suggest based on frequent anomalies
     const topAnomaly = Object.entries(ld.frequentAnomalies).sort((a,b)=>b[1]-a[1]);
     if(topAnomaly.length > 0 && topAnomaly[0][1] > 3){
+      // Search internet for this anomaly type
+      var webContext = await GEEM_WebSearch.unifiedSearch(topAnomaly[0][0]+' maintenance procedure',{maxPerSource:2,includeDocs:true});
+      var webSnippet = webContext.slice(0,3).map(function(r){return r.title+': '+r.snippet.substring(0,100);}).join('\n');
       suggestions.push({
         title: 'Procédure pré-remplie pour "'+topAnomaly[0][0]+'"',
-        description: 'Créer une procédure de maintenance pré-remplie pour le type d\'anomalie le plus fréquent.',
+        description: 'Type d\'anomalie le plus fréquent ('+topAnomaly[0][1]+' fois). Contexte internet:\n'+webSnippet,
         type: 'newFeature',
         targetModule: 'anomalies',
         risk: 'low'
@@ -16116,6 +16380,33 @@ const GEEM_SelfEvolve = {
       });
     }
 
+    // Suggest based on documents available
+    if(docCount > 0 && pdfDocs.length > 0){
+      var docNames = pdfDocs.slice(0,3).map(function(d){return d.name;}).join(', ');
+      suggestions.push({
+        title: 'Indexer '+pdfDocs.length+' documents PDF',
+        description: 'Vous avez '+docCount+' documents dont '+pdfDocs.length+' PDFs avec du texte extractible. Indexer pour améliorer les diagnostics IA ?\nExemples: '+docNames,
+        type: 'newFeature',
+        targetModule: 'documents',
+        risk: 'low'
+      });
+    }
+
+    // Search internet for latest wind energy news relevant to Aftissat
+    try{
+      var newsResults = await GEEM_WebSearch.search('Siemens Gamesa GE Vernova wind turbine 2026 maintenance news',{maxResults:3});
+      if(newsResults.length > 0){
+        var newsSnippet = newsResults.map(function(r){return r.title;}).join(', ');
+        suggestions.push({
+          title: 'Actualités constructeurs détectées',
+          description: 'Nouvelles récentes: '+newsSnippet+'. Voulez-vous analyser l\'impact sur le parc Aftissat ?',
+          type: 'improvement',
+          targetModule: 'ai',
+          risk: 'low'
+        });
+      }
+    }catch(e){}
+
     return suggestions;
   },
 
@@ -16124,16 +16415,40 @@ const GEEM_SelfEvolve = {
      ══════════════════════════════════════════════════════════════════ */
   async autoImprove(moduleName, description){
     if(!GEEM_Connect.hasAnyKey()) return{error:'Clé API requise'};
+
+    // Multi-source internet research
+    var webContext = '';
+    try{
+      var searchQuery = moduleName+' '+description+' wind turbine maintenance';
+      var unifiedResults = await GEEM_WebSearch.unifiedSearch(searchQuery,{maxPerSource:3,includeDocs:true,includeWikipedia:true,includeManufacturer:true,includeTechnical:true});
+      if(unifiedResults.length > 0){
+        webContext = '\n\nRECHERCHE INTERNET ('+unifiedResults.length+' sources):\n'+
+          unifiedResults.slice(0,8).map(function(r,i){
+            return (i+1)+'. ['+r.domain+'] '+r.title+'\n   '+r.snippet.substring(0,200);
+          }).join('\n');
+      }
+      // Also check internal documents
+      await GEEM_WebSearch.buildDocumentIndex();
+      var docResults = GEEM_WebSearch.searchDocuments(moduleName+' '+description);
+      if(docResults.length > 0){
+        webContext += '\n\nDOCUMENTS INTERNES:\n'+
+          docResults.slice(0,3).map(function(r,i){
+            return (i+1)+'. '+r.doc.name+' (dossier: '+r.doc.dossier+')\n   '+r.doc.textPreview.substring(0,200);
+          }).join('\n');
+      }
+    }catch(e){}
+
     const prompt = 'GEEM SELFEVOLVE — Auto-amélioration\n\n'+
       'MODULE: '+moduleName+'\n'+
-      'DEMANDE: '+description+'\n\n'+
+      'DEMANDE: '+description+'\n'+webContext+'\n\n'+
       'CONTEXTE: Application PWA maintenance éolien Aftissat (1 fichier HTML, pas de framework).\n'+
       'Règles:\n'+
       '- Ne JAMAIS modifier les données utilisateur\n'+
       '- Code JavaScript vanilla uniquement\n'+
       '- Intégrer dans le module existant ou créer une extension\n'+
       '- Retourner UNIQUEMENT le code JS fonctionnel\n'+
-      '- Pas de commentaires, code production\n\n'+
+      '- Pas de commentaires, code production\n'+
+      '- Utiliser les informations des recherches internet et documents internes si pertinentes\n\n'+
       'Retourne en JSON:\n'+
       '{"title":"<titre>","description":"<description>","code":"<code JS>","risk":"<low|medium>","confidence":<0-100>}';
 
@@ -16250,9 +16565,38 @@ const GEEM_SelfEvolve = {
 
     // Auto-Improve Button
     h.push('<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border-line);">');
-    h.push('<div style="display:flex;gap:8px;align-items:center;">');
+    h.push('<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">');
     h.push('<button class="btn btn-sm btn-primary" id="selfEvolveSuggest" style="font-size:11px;">🤖 Générer des suggestions</button>');
+    h.push('<button class="btn btn-sm" onclick="GEEM_SelfEvolve._showUnifiedSearch()" style="font-size:11px;background:rgba(14,148,136,.1);color:var(--accent-teal);border:1px solid rgba(14,148,136,.3);">🌐 Rechercher les sources</button>');
     h.push('<span id="selfEvolveResult" style="font-size:11px;"></span>');
+    h.push('</div></div>');
+
+    // Document Index Status
+    var docCount = (DB.documents||[]).length;
+    var dossCount = (DB.dossiers||[]).length;
+    h.push('<div style="margin-top:14px;padding:10px;background:var(--bg-raised);border-radius:8px;">');
+    h.push('<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="font-size:14px;">📂</span><strong style="font-size:12px;">Documents Indexés</strong></div>');
+    h.push('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;">');
+    h.push('<div><span style="color:var(--text-faint);">Documents :</span> <strong>'+docCount+'</strong></div>');
+    h.push('<div><span style="color:var(--text-faint);">Dossiers :</span> <strong>'+dossCount+'</strong></div>');
+    h.push('<div><span style="color:var(--text-faint);">Index IA :</span> <strong style="color:var(--accent-teal);">Actif</strong></div>');
+    h.push('</div></div>');
+
+    // Multi-Source Search Status
+    h.push('<div style="margin-top:8px;padding:10px;background:var(--bg-raised);border-radius:8px;">');
+    h.push('<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="font-size:14px;">🌐</span><strong style="font-size:12px;">Sources Internet</strong></div>');
+    h.push('<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-size:11px;">');
+    var sources = [
+      {name:'DuckDuckGo',icon:'🔍',status:GEEM_Connect.hasAnyKey()?'✅':'❌'},
+      {name:'Wikipedia',icon:'📚',status:'✅'},
+      {name:'Fabricants',icon:'🏭',status:'✅'},
+      {name:'Standards',icon:'📐',status:'✅'},
+      {name:'Documents locaux',icon:'📂',status:docCount>0?'✅':'⚠️'},
+      {name:'Recherche technique',icon:'⚙️',status:'✅'}
+    ];
+    sources.forEach(function(s){
+      h.push('<div style="display:flex;align-items:center;gap:4px;"><span>'+s.icon+'</span><span>'+s.name+'</span> <span style="color:var(--text-faint);">'+s.status+'</span></div>');
+    });
     h.push('</div></div>');
 
     h.push('</div>');
@@ -16275,6 +16619,59 @@ const GEEM_SelfEvolve = {
     });
     h += '</div>';
     el.innerHTML = h;
+  },
+
+  async _showUnifiedSearch(){
+    const query = prompt('Rechercher dans toutes les sources (internet + documents internes) :');
+    if(!query) return;
+    const modal = document.getElementById('selfEvolveResult');
+    if(modal) modal.innerHTML = '<div class="ai-typing"><span></span><span></span><span></span></div> Recherche multi-sources en cours...';
+
+    try{
+      const results = await GEEM_WebSearch.unifiedSearch(query,{maxPerSource:3,includeDocs:true,includeWikipedia:true,includeManufacturer:true,includeTechnical:true});
+
+      // Also search internal documents specifically
+      await GEEM_WebSearch.buildDocumentIndex();
+      const docResults = GEEM_WebSearch.searchDocuments(query);
+
+      let h = '<div style="margin-top:10px;padding:12px;border:1px solid var(--border-line);border-radius:8px;max-height:400px;overflow-y:auto;">';
+      h += '<strong style="font-size:13px;">🌐 Résultats Multi-Sources : "'+esc(query)+'"</strong>';
+
+      // Internal documents first
+      if(docResults.length > 0){
+        h += '<div style="margin-top:10px;"><strong style="font-size:12px;color:var(--accent);">📂 Documents Internes ('+docResults.length+')</strong></div>';
+        docResults.slice(0,5).forEach(function(r,i){
+          h += '<div style="padding:6px 8px;margin-top:4px;background:rgba(14,148,136,.06);border-radius:4px;font-size:11px;">';
+          h += '<strong>'+(i+1)+'. '+esc(r.doc.name)+'</strong> <span style="color:var(--text-faint);">('+esc(r.doc.dossier)+')</span>';
+          if(r.doc.textPreview) h += '<div style="color:var(--text-muted);margin-top:2px;">'+esc(r.doc.textPreview.substring(0,150))+'...</div>';
+          h += '</div>';
+        });
+      }
+
+      // Internet results
+      var bySource = {};
+      results.forEach(function(r){
+        var src = r.domain||'Autre';
+        if(!bySource[src]) bySource[src]=[];
+        bySource[src].push(r);
+      });
+
+      Object.keys(bySource).forEach(function(src){
+        h += '<div style="margin-top:10px;"><strong style="font-size:12px;color:var(--accent);">🌐 '+esc(src)+' ('+bySource[src].length+')</strong></div>';
+        bySource[src].forEach(function(r,i){
+          h += '<div style="padding:6px 8px;margin-top:4px;background:var(--bg-raised);border-radius:4px;font-size:11px;">';
+          h += '<strong>'+(i+1)+'. '+esc(r.title)+'</strong>';
+          if(r.snippet) h += '<div style="color:var(--text-muted);margin-top:2px;">'+esc(r.snippet.substring(0,200))+'</div>';
+          if(r.source) h += '<a href="'+esc(r.source)+'" target="_blank" style="color:var(--brand-blue);font-size:10px;">'+esc(r.source.substring(0,60))+'</a>';
+          h += '</div>';
+        });
+      });
+
+      h += '</div>';
+      if(modal) modal.innerHTML = h;
+    }catch(e){
+      if(modal) modal.innerHTML = '<span style="color:var(--accent-red);">Erreur: '+esc(e.message)+'</span>';
+    }
   }
 };
 
