@@ -263,7 +263,9 @@ body{
 @media(max-width:640px){.dash-kpi-6{grid-template-columns:repeat(2,1fr);}}
 .kpi-card .label{color:var(--text-muted);font-size:13px;margin-top:6px;line-height:1.3;}
 .kpi-card .accent-bar{position:absolute;left:0;top:0;bottom:0;width:4px;}
-
+.kpi-card svg{display:block;margin-top:4px;}
+.kpi-card polyline,.kpi-card circle{transition:opacity .2s;}
+@media print{.kpi-card svg{display:none!important;}}
 .panel{
   background:var(--bg-panel);border:1px solid var(--border-line);
   border-radius:var(--radius);padding:20px;margin-bottom:20px;
@@ -5995,6 +5997,16 @@ function renderDashboard(el){
   const maxQty = topArticles.length ? Math.max(...topArticles.map(a=>Number(a.quantite||0)),1) : 1;
   const fmtMoney = (n)=> Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:0}) + ' DH';
 
+  // Sparkline data: 7-day trend for key metrics
+  const _sparkDate = new Date();
+  const sparkAnom=[], sparkInterv=[];
+  for(let d=6;d>=0;d--){
+    const day=new Date(_sparkDate); day.setDate(day.getDate()-d);
+    const dayStr=day.toISOString().slice(0,10);
+    sparkAnom.push(fAnomalies.filter(a=>(a.date||a.createdAt||'').slice(0,10)===dayStr).length);
+    sparkInterv.push(fInterventions.filter(i=>(i.date||i.createdAt||'').slice(0,10)===dayStr).length);
+  }
+
   el.innerHTML = `
     <div class="hazard-stripe" style="margin-bottom:14px;"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
@@ -6008,32 +6020,33 @@ function renderDashboard(el){
           <option value="">Tous les postes</option>
           ${allPostes().map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}
         </select>
+        <button class="btn btn-sm" id="dashWidgetToggle" title="Personnaliser le tableau de bord" style="background:var(--bg-raised);border:1px solid var(--border-line);color:var(--text-muted);padding:6px 8px;border-radius:var(--radius-sm);cursor:pointer;">⚙️ Widgets</button>
         <button class="btn btn-primary btn-sm" id="globalSynthesisBtn">${ICONS.pdf} Rapport synthèse</button>
-        ${GEEM_Connect.hasAnyKey() ? `<button class="btn btn-sm" id="dashMonthlyReport" style="background:linear-gradient(135deg,#0ea5e9,#06b6d4);color:white;border:none;">📊 Rapport mensuel IA</button>` : ''}
+        ${GEEM_Connect.hasAnyKey() ? `<button class="btn btn-sm" id="dashFullReport" style="background:linear-gradient(135deg,#059669,#10b981);color:white;border:none;">${ICONS.pdf} Rapport Exécutif IA</button><button class="btn btn-sm" id="dashMonthlyReport" style="background:linear-gradient(135deg,#0ea5e9,#06b6d4);color:white;border:none;">📊 Rapport mensuel IA</button>` : ''}
         <button class="btn btn-sm" style="background:rgba(239,68,68,.1);color:var(--accent-red);border:1px solid rgba(239,68,68,.25);flex-shrink:0;" onclick="deleteModuleData(['interventions','anomalies','visites','dangers','workOrders','permits','articles','mouvements','turbines','equipment','scadaPoints','alarms','performances','teams','dossiers','documents','turbineMaintenance','turbineIntervention','turbineCorrective','networkMaintenance'],'Toutes les données GEEM')">${ICONS.trash} Tout supprimer</button>
       </div>
     </div>
-    <div class="dash-kpi-6">
+    <div class="dash-kpi-6" data-dash-section="kpi">
       <div class="kpi-card" data-goto-route="windFarm" style="cursor:pointer;"><div class="accent-bar" style="background:var(--brand-blue)"></div><div class="kpi-icon" style="background:rgba(59,130,246,.12);color:var(--brand-blue)">${ICONS.windFarm}</div><div class="kpi-body"><div class="num">${DB.turbines.length||96}</div><div class="label">Éoliennes</div></div></div>
-      <div class="kpi-card" data-goto-route="interventions" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-blue)"></div><div class="kpi-icon" style="background:rgba(59,130,246,.12);color:var(--accent-blue)">${ICONS.intervention}</div><div class="kpi-body"><div class="num">${fInterventions.length}</div><div class="label">Interventions · ${interventionsEnCours} en cours</div></div></div>
-      <div class="kpi-card" data-goto-route="anomalies" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-red)"></div><div class="kpi-icon" style="background:rgba(239,68,68,.12);color:var(--accent-red)">${ICONS.anomalie}</div><div class="kpi-body"><div class="num">${anomOuvertes}</div><div class="label">Anomalies · ${anomCritiques} critiques</div></div></div>
+      <div class="kpi-card" data-goto-route="interventions" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-blue)"></div><div class="kpi-icon" style="background:rgba(59,130,246,.12);color:var(--accent-blue)">${ICONS.intervention}</div><div class="kpi-body"><div class="num">${fInterventions.length}</div><div class="label">Interventions · ${interventionsEnCours} en cours</div><div style="margin-top:4px;opacity:0.7;">${miniSparkline(sparkInterv,'#3b82f6',50,16)}</div></div></div>
+      <div class="kpi-card" data-goto-route="anomalies" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-red)"></div><div class="kpi-icon" style="background:rgba(239,68,68,.12);color:var(--accent-red)">${ICONS.anomalie}</div><div class="kpi-body"><div class="num">${anomOuvertes}</div><div class="label">Anomalies · ${anomCritiques} critiques</div><div style="margin-top:4px;opacity:0.7;">${miniSparkline(sparkAnom,'#ef4444',50,16)}</div></div></div>
       <div class="kpi-card" data-goto-route="workOrders" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-indigo)"></div><div class="kpi-icon" style="background:rgba(99,102,241,.12);color:var(--accent-indigo)">${ICONS.workOrder}</div><div class="kpi-body"><div class="num">${(DB.workOrders||[]).filter(w=>w.statut!=='Terminé'&&w.statut!=='Clôturé').length}</div><div class="label">OT ouverts</div></div></div>
       <div class="kpi-card" data-goto-route="hse" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-amber)"></div><div class="kpi-icon" style="background:rgba(245,158,11,.12);color:var(--accent-amber)">${ICONS.hse}</div><div class="kpi-body"><div class="num">${(DB.permits||[]).filter(p=>p.statut==='Actif').length}</div><div class="label">Permis actifs</div></div></div>
       <div class="kpi-card" data-goto-route="stock" style="cursor:pointer;"><div class="accent-bar" style="background:var(--accent-teal)"></div><div class="kpi-icon" style="background:rgba(20,184,166,.12);color:var(--accent-teal)">${ICONS.stock}</div><div class="kpi-body"><div class="num">${articlesAlerte}</div><div class="label">Alertes stock</div></div></div>
     </div>
-    <div class="ring-row">
+    <div class="ring-row" data-dash-section="rings">
       <div class="ring-card">${buildRing(tauxConformite, 'var(--brand-green)')}<div><div class="ring-title">Taux de conformité<br>visites TPE</div><div class="ring-sub">${visitesConformesCount} / ${fVisites.length} visites</div></div></div>
       <div class="ring-card">${buildRing(tauxResolution, 'var(--brand-blue)')}<div><div class="ring-title">Taux de résolution<br>des anomalies</div><div class="ring-sub">${anomaliesClotureesCount} / ${fAnomalies.length} anomalies</div></div></div>
       <div class="ring-card">${buildRing(tauxInterventions, 'var(--accent-amber)')}<div><div class="ring-title">Interventions<br>terminées</div><div class="ring-sub">${interventionsTermineesCount} / ${fInterventions.length} interventions</div></div></div>
       <div class="ring-card">${buildRing(disponibilite, 'var(--brand-green)')}<div><div class="ring-title">Disponibilité<br>parc (MTBF/MTTR)</div><div class="ring-sub">${disponibilite}% · MTBF ${mtbf}j · MTTR ${mttr}h</div></div></div>
     </div>
-    <div class="panel" style="margin-bottom:16px;">
+    <div class="panel" style="margin-bottom:16px;" data-dash-section="evolution">
       <h3 style="margin:0 0 10px;font-size:14px;">Évolution anomalies — 6 derniers mois</h3>
       <div style="display:flex;align-items:flex-end;gap:6px;height:80px;padding:8px 0;">
         ${anomMonthPoints.map(p=>{const h=p.value?Math.max(8,p.value*12):4;return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:10px;color:var(--text-muted);font-weight:600;">${p.value||''}</span><div style="width:100%;height:${h}px;background:var(--accent-red);border-radius:3px;opacity:0.8;"></div><span style="font-size:9px;color:var(--text-faint);">${p.label}</span></div>`;}).join('')}
       </div>
     </div>
-    <div class="panel" style="margin-bottom:16px;">
+    <div class="panel" style="margin-bottom:16px;" data-dash-section="anomalies-eq">
       <h3 style="margin:0 0 10px;font-size:14px;">${ICONS.anomalie} Anomalies par équipement</h3>
       ${anomByEquip.length === 0 ? '<div style="color:var(--text-faint);font-size:12px;padding:8px 0;">Aucune anomalie enregistrée.</div>' :
       `<div style="display:flex;flex-direction:column;gap:6px;padding:4px 0;">
@@ -6096,6 +6109,66 @@ function renderDashboard(el){
     visitesEnRetard, visitesAPrevoir, tauxConformite, tauxResolution, tauxInterventions,
     gravDist, riskDist, statutInterventionDist, stockParCat, valeurTotaleStock,
   });
+  const dashWidgetBtn=document.getElementById('dashWidgetToggle');
+  if(dashWidgetBtn) dashWidgetBtn.onclick=()=>{
+    const sections=[
+      {key:'kpi',label:'Indicateurs clés (KPI)'},
+      {key:'rings',label:'Taux de performance'},
+      {key:'evolution',label:'Évolution anomalies'},
+      {key:'anomalies-eq',label:'Anomalies par équipement'},
+      {key:'interventions-eq',label:'Interventions par équipement'},
+      {key:'maintenance',label:'Maintenance turbine & réseau'},
+      {key:'heavy',label:'Graphiques & Analyses IA'},
+      {key:'stock',label:'Vue d\'ensemble stock'},
+      {key:'watch',label:'À surveiller'},
+    ];
+    const hidden=JSON.parse(localStorage.getItem('geem_dash_hidden')||'[]');
+    let h='<div style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;" id="dashWidgetModal">';
+    h+='<div style="background:var(--bg-panel);border:1px solid var(--border-line);border-radius:12px;padding:24px;max-width:400px;width:90%;max-height:80vh;overflow-y:auto;">';
+    h+='<h3 style="margin:0 0 16px;font-size:16px;">⚙️ Personnaliser le tableau de bord</h3>';
+    sections.forEach(s=>{
+      const visible=!hidden.includes(s.key);
+      h+='<label style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border-line);cursor:pointer;font-size:13px;">';
+      h+='<input type="checkbox" '+(visible?'checked':'')+' data-section="'+s.key+'" style="accent-color:var(--brand-green);width:16px;height:16px;">';
+      h+='<span>'+s.label+'</span></label>';
+    });
+    h+='<div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end;">';
+    h+='<button class="btn btn-sm" onclick="document.getElementById(\'dashWidgetModal\').remove()" style="background:var(--bg-raised);border:1px solid var(--border-line);">Annuler</button>';
+    h+='<button class="btn btn-sm btn-primary" id="dashWidgetSave">Appliquer</button>';
+    h+='</div></div></div>';
+    document.body.insertAdjacentHTML('beforeend',h);
+    document.getElementById('dashWidgetSave').onclick=()=>{
+      const newHidden=[];
+      document.querySelectorAll('#dashWidgetModal input[type=checkbox]:not(:checked)').forEach(cb=>{newHidden.push(cb.dataset.section);});
+      localStorage.setItem('geem_dash_hidden',JSON.stringify(newHidden));
+      document.getElementById('dashWidgetModal').remove();
+      renderDashboard();
+    };
+  };
+  const hiddenWidgets=JSON.parse(localStorage.getItem('geem_dash_hidden')||'[]');
+  hiddenWidgets.forEach(key=>{
+    const el=document.querySelector('[data-dash-section="'+key+'"]');
+    if(el) el.style.display='none';
+  });
+  const dashFullReportBtn=document.getElementById('dashFullReport');
+  if(dashFullReportBtn) dashFullReportBtn.onclick=async()=>{
+    const el=document.getElementById('dashAiResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Génération du rapport exécutif IA complet…';
+    try{
+      const [execSummary, alarmCorr, hseAudit, isoAudit] = await Promise.all([
+        GEEM_AI.aiExecutiveSummary().catch(()=>null),
+        GEEM_AI.aiCorrelateAlarms().catch(()=>null),
+        GEEM_AI.aiHSECompliance().catch(()=>null),
+        GEEM_AI.aiISOCompliance().catch(()=>null),
+      ]);
+      exportAIExecutivePdf({execSummary, alarmCorr, hseAudit, isoAudit, kpi:{
+        anomOuvertes, anomCritiques, dangersActifs, articlesAlerte, interventionsEnCours,
+        tauxConformite, tauxResolution, tauxInterventions, valeurTotaleStock,
+        disponibilite, gravDist, riskDist, statutInterventionDist, stockParCat,
+      }});
+      el.innerHTML='<div style="padding:12px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);border-radius:8px;font-size:12px;">✅ Rapport exécutif IA généré et téléchargé.</div>';
+    }catch(e){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Erreur génération rapport: '+esc(e.message)+'</span>';}
+  };
   const dashMonthlyBtn=document.getElementById('dashMonthlyReport');
   if(dashMonthlyBtn) dashMonthlyBtn.onclick=async()=>{
     const el=document.getElementById('dashAiResult');if(!el)return;
@@ -6525,6 +6598,269 @@ function exportGlobalSynthesisPdf(kpi){
 
   pdfFooter(doc);
   doc.save(`GEEM_Rapport_Synthese_${todayISO()}.pdf`);
+}
+
+/* =========================================================================
+   RAPPORT EXÉCUTIF IA — PDF COMPLET AVEC ANALYSE INTELLIGENTE
+   Combine KPIs + Executive Summary + Alarm Correlation + HSE + ISO
+   ========================================================================= */
+function exportAIExecutivePdf(data){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const kpi = data.kpi || {};
+  const exec = data.execSummary || {};
+  const alarms = data.alarmCorr || {};
+  const hse = data.hseAudit || {};
+  const iso = data.isoAudit || {};
+  const fmtMoney = (n)=> Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:0}) + ' DH';
+
+  // ── Page 1: Cover + KPI Summary ──
+  let y = pdfHeader(doc, 'Rapport Exécutif IA — Parc Aftissat');
+  doc.setFont('times','italic'); doc.setFontSize(10); doc.setTextColor(90,100,110);
+  doc.text('Analyse intelligente générée par GEEM AI — ' + new Date().toLocaleDateString('fr-FR',{weekday:'long',year:'numeric',month:'long',day:'numeric'}), 10, y);
+  y += 8;
+  doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(120);
+  doc.text('EEM/Nareva · 401.6 MW · 96 éoliennes (56 SG + 40 GE) · Poste 225/33 kV · Boujdour, Maroc', 10, y);
+  y += 14;
+
+  // KPI Table
+  doc.setFont('times','bold'); doc.setFontSize(13); doc.setTextColor(20,30,35);
+  doc.text('INDICATEURS CLÉS', 10, y);
+  doc.setDrawColor(185,119,13); doc.setLineWidth(0.9);
+  doc.line(10, y+2.5, 80, y+2.5);
+  y += 10;
+
+  const kpiData = [
+    ['Interventions totales', String(DB.interventions.length), 'En cours', String(kpi.interventionsEnCours)],
+    ['Anomalies ouvertes', String(kpi.anomOuvertes), 'Critiques', String(kpi.anomCritiques)],
+    ['Dangers actifs', String(kpi.dangersActifs), 'Alertes stock', String(kpi.articlesAlerte)],
+    ['Conformité visites', kpi.tauxConformite+'%', 'Résolution anomalies', kpi.tauxResolution+'%'],
+    ['Interventions terminées', kpi.tauxInterventions+'%', 'Disponibilité', kpi.disponibilite+'%'],
+    ['Valeur stock', fmtMoney(kpi.valeurTotaleStock), 'OT ouverts', String((DB.workOrders||[]).filter(w=>w.statut!=='Terminé'&&w.statut!=='Clôturé').length)],
+  ];
+  const colW = (pageWidth-20)/4;
+  kpiData.forEach(row=>{
+    if(y > pageHeight-30){doc.addPage(); y=20;}
+    doc.setFillColor(79,163,41); doc.rect(10, y, colW, 9, 'F');
+    doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(9);
+    doc.text(row[0], 12, y+6, {maxWidth:colW-4});
+    doc.setDrawColor(221,227,232); doc.rect(10+colW, y, colW, 9, 'S');
+    doc.setTextColor(30); doc.setFont('times','normal'); doc.setFontSize(10.5);
+    doc.text(row[1], 12+colW, y+6);
+    doc.setFillColor(79,163,41); doc.rect(10+colW*2, y, colW, 9, 'F');
+    doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(9);
+    doc.text(row[2], 12+colW*2, y+6, {maxWidth:colW-4});
+    doc.setDrawColor(221,227,232); doc.rect(10+colW*3, y, colW, 9, 'S');
+    doc.setTextColor(30); doc.setFont('times','normal'); doc.setFontSize(10.5);
+    doc.text(row[3], 12+colW*3, y+6);
+    y += 9;
+  });
+  y += 10;
+
+  // ── Distribution sections ──
+  function drawDist(title, dataArr){
+    if(y > pageHeight-40){doc.addPage(); y=20;}
+    doc.setFont('times','bold'); doc.setFontSize(12); doc.setTextColor(20);
+    doc.text(title.toUpperCase(), 10, y);
+    doc.setDrawColor(185,119,13); doc.setLineWidth(0.7);
+    doc.line(10, y+2.5, 10+72, y+2.5);
+    y += 9;
+    const total = dataArr.reduce((s,d)=>s+(d.value!=null?d.value:d.count),0)||1;
+    dataArr.forEach((d,i)=>{
+      const val = d.value!=null?d.value:d.count;
+      const pct = Math.round(val/total*100);
+      const c = CHART_PALETTE[i%CHART_PALETTE.length].match(/\w\w/g).map(h=>parseInt(h,16));
+      doc.setFillColor(c[0],c[1],c[2]);
+      doc.rect(56, y-3.5, Math.max(2,pct*0.9), 4.5, 'F');
+      doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(50);
+      doc.text(String(d.label), 10, y);
+      doc.text(val+' ('+pct+'%)', 148, y);
+      y += 7;
+    });
+    y += 4;
+  }
+  if(kpi.gravDist) drawDist('Anomalies par gravité', kpi.gravDist);
+  if(kpi.statutInterventionDist) drawDist('Statuts des interventions', kpi.statutInterventionDist);
+  if(kpi.stockParCat) drawDist('Stock par catégorie', kpi.stockParCat);
+
+  // ── Page 2+: AI Executive Summary ──
+  if(exec && (exec.score_global!=null || exec.resume || exec.recommandation)){
+    doc.addPage(); y=20;
+    doc.setFont('times','bold'); doc.setFontSize(14); doc.setTextColor(20);
+    doc.text('ANALYSE IA — RÉSUMÉ EXÉCUTIF', 10, y);
+    doc.setDrawColor(14,148,136); doc.setLineWidth(1);
+    doc.line(10, y+2.5, pageWidth-10, y+2.5);
+    y += 12;
+
+    if(exec.score_global!=null){
+      const scoreColor = exec.score_global>=80?[16,185,129]:exec.score_global>=50?[245,158,11]:[239,68,68];
+      doc.setFillColor(scoreColor[0],scoreColor[1],scoreColor[2]);
+      doc.roundedRect(10, y, 50, 20, 3, 3, 'F');
+      doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(22);
+      doc.text(String(exec.score_global), 20, y+14);
+      doc.setFontSize(9);
+      doc.text('/100', 36, y+14);
+      doc.setFont('times','normal'); doc.setFontSize(8);
+      doc.text('Score global', 15, y+18);
+      y += 26;
+    }
+
+    function drawAIText(label, text, color){
+      if(!text) return;
+      if(y > pageHeight-30){doc.addPage(); y=20;}
+      doc.setFont('times','bold'); doc.setFontSize(10); doc.setTextColor(color[0],color[1],color[2]);
+      doc.text(label, 10, y); y += 5;
+      doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(50);
+      const lines = doc.splitTextToSize(String(text), pageWidth-20);
+      lines.forEach(line=>{
+        if(y > pageHeight-20){doc.addPage(); y=20;}
+        doc.text(line, 10, y); y += 4.5;
+      });
+      y += 3;
+    }
+    function drawAIList(label, arr, color){
+      if(!arr || arr.length===0) return;
+      if(y > pageHeight-20){doc.addPage(); y=20;}
+      doc.setFont('times','bold'); doc.setFontSize(10); doc.setTextColor(color[0],color[1],color[2]);
+      doc.text(label, 10, y); y += 5;
+      doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(50);
+      arr.slice(0,10).forEach(item=>{
+        if(y > pageHeight-15){doc.addPage(); y=20;}
+        doc.text('• ' + doc.splitTextToSize(String(item), pageWidth-25).join(' '), 12, y);
+        y += 4.5;
+      });
+      y += 3;
+    }
+
+    drawAIText('Disponibilité', exec.disponibilite, [79,163,41]);
+    drawAIText('Production', exec.production, [59,130,246]);
+    drawAIList('Points forts', exec.points_forts, [16,185,129]);
+    drawAIList('Points d\'attention', exec.pointsAttention, [245,158,11]);
+    drawAIList('Actions prioritaires', exec.actions_prioritaires, [239,68,68]);
+    drawAIText('Recommandation', exec.recommandation, [14,148,136]);
+
+    if(exec.kpi_cles){
+      y += 4;
+      doc.setFont('times','bold'); doc.setFontSize(10); doc.setTextColor(20);
+      doc.text('KPIs CLÉS', 10, y); y += 6;
+      Object.entries(exec.kpi_cles).forEach(([k,v])=>{
+        if(y > pageHeight-15){doc.addPage(); y=20;}
+        doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(80);
+        doc.text(k.replace(/_/g,' ')+': ', 12, y);
+        doc.setFont('times','bold'); doc.setTextColor(30);
+        doc.text(String(v), 60, y);
+        y += 5;
+      });
+    }
+  }
+
+  // ── Alarm Correlation ──
+  if(alarms && alarms.groupes && alarms.groupes.length > 0){
+    doc.addPage(); y=20;
+    doc.setFont('times','bold'); doc.setFontSize(14); doc.setTextColor(20);
+    doc.text('CORRÉLATION ALARMES SCADA', 10, y);
+    doc.setDrawColor(99,102,241); doc.setLineWidth(1);
+    doc.line(10, y+2.5, pageWidth-10, y+2.5);
+    y += 12;
+
+    if(alarms.resume){
+      doc.setFont('times','italic'); doc.setFontSize(9); doc.setTextColor(80);
+      const resumeLines = doc.splitTextToSize(alarms.resume, pageWidth-20);
+      resumeLines.forEach(line=>{if(y>pageHeight-15){doc.addPage();y=20;} doc.text(line,10,y); y+=4.5;});
+      y += 6;
+    }
+    alarms.groupes.forEach((g,i)=>{
+      if(y > pageHeight-35){doc.addPage(); y=20;}
+      const sevColor = g.severite==='CRITIQUE'?[239,68,68]:g.severite==='MAJEURE'?[245,158,11]:[99,102,241];
+      doc.setFillColor(sevColor[0],sevColor[1],sevColor[2]);
+      doc.roundedRect(10, y-4, pageWidth-20, 6, 1, 1, 'F');
+      doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(9);
+      doc.text('Groupe '+(i+1)+' — '+g.severite, 12, y);
+      y += 8;
+      doc.setFont('times','normal'); doc.setFontSize(9); doc.setTextColor(50);
+      doc.text('Cause racine: '+(g.cause_racine||'N/A'), 12, y); y += 5;
+      if(g.alarmes) g.alarmes.slice(0,5).forEach(a=>{
+        if(y>pageHeight-12){doc.addPage();y=20;}
+        doc.text('  • '+doc.splitTextToSize(String(a),pageWidth-30).join(' '),12,y); y+=4.5;
+      });
+      if(g.actions) g.actions.slice(0,3).forEach(a=>{
+        if(y>pageHeight-12){doc.addPage();y=20;}
+        doc.setFont('times','bold');
+        doc.text('  → '+doc.splitTextToSize(String(a),pageWidth-30).join(' '),12,y); y+=4.5;
+        doc.setFont('times','normal');
+      });
+      y += 4;
+    });
+    if(alarms.actions_immediates && alarms.actions_immediates.length > 0){
+      y += 4;
+      drawAIList('Actions immédiates', alarms.actions_immediates, [239,68,68]);
+    }
+  }
+
+  // ── HSE Compliance ──
+  if(hse && (hse.score_securite!=null || hse.resume)){
+    doc.addPage(); y=20;
+    doc.setFont('times','bold'); doc.setFontSize(14); doc.setTextColor(20);
+    doc.text('AUDIT HSE — SÉCURITÉ', 10, y);
+    doc.setDrawColor(245,158,11); doc.setLineWidth(1);
+    doc.line(10, y+2.5, pageWidth-10, y+2.5);
+    y += 12;
+
+    if(hse.score_securite!=null){
+      const sc = hse.score_securite>=80?[16,185,129]:hse.score_securite>=50?[245,158,11]:[239,68,68];
+      doc.setFillColor(sc[0],sc[1],sc[2]);
+      doc.roundedRect(10, y, 50, 20, 3, 3, 'F');
+      doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(22);
+      doc.text(String(hse.score_securite), 20, y+14);
+      doc.setFontSize(9); doc.text('/100', 36, y+14);
+      doc.setFont('times','normal'); doc.setFontSize(8);
+      doc.text('Score sécurité', 15, y+18);
+      y += 26;
+    }
+    drawAIText('Résumé', hse.resume, [245,158,11]);
+    drawAIList('Risques majeurs', (hse.risques_majeurs||[]).map(r=>r.description+' ('+r.niveau+')'), [239,68,68]);
+    drawAIList('Recommandations', hse.recommandations, [14,148,136]);
+    drawAIList('Actions immédiates', hse.actions_immediates, [239,68,68]);
+  }
+
+  // ── ISO Compliance ──
+  if(iso && (iso.score_conformite!=null || iso.resume)){
+    doc.addPage(); y=20;
+    doc.setFont('times','bold'); doc.setFontSize(14); doc.setTextColor(20);
+    doc.text('AUDIT CONFORMITÉ ISO', 10, y);
+    doc.setDrawColor(99,102,241); doc.setLineWidth(1);
+    doc.line(10, y+2.5, pageWidth-10, y+2.5);
+    y += 12;
+
+    if(iso.score_conformite!=null){
+      const ic = iso.score_conformite>=80?[16,185,129]:iso.score_conformite>=50?[245,158,11]:[239,68,68];
+      doc.setFillColor(ic[0],ic[1],ic[2]);
+      doc.roundedRect(10, y, 50, 20, 3, 3, 'F');
+      doc.setTextColor(255); doc.setFont('times','bold'); doc.setFontSize(22);
+      doc.text(String(iso.score_conformite), 20, y+14);
+      doc.setFontSize(9); doc.text('/100', 36, y+14);
+      doc.setFont('times','normal'); doc.setFontSize(8);
+      doc.text('Score conformité', 15, y+18);
+      y += 26;
+    }
+    drawAIText('Résumé', iso.resume, [99,102,241]);
+    drawAIList('Écarts détectés', (iso.ecarts_detectes||[]).map(e=>e.domaine+': '+e.description+' ['+e.gravite+']'), [245,158,11]);
+    drawAIList('CAPA priorisées', (iso.capa_priorisees||[]).map(c=>c.action+' — '+c.delai), [239,68,68]);
+    drawAIList('Recommandations', iso.recommandations, [14,148,136]);
+  }
+
+  // ── Final page: Disclaimer ──
+  if(y > pageHeight-40){doc.addPage(); y=20;}
+  y += 10;
+  doc.setFillColor(245,247,250); doc.roundedRect(10, y, pageWidth-20, 20, 2, 2, 'F');
+  doc.setFont('times','italic'); doc.setFontSize(8); doc.setTextColor(120);
+  doc.text('Ce rapport a été généré automatiquement par GEEM AI (IA). Les analyses et recommandations sont indicatives', 14, y+7);
+  doc.text('et doivent être validées par un expert terrain. En cas de doute, appliquer le principe de précaution.', 14, y+12);
+
+  pdfFooter(doc);
+  doc.save(`GEEM_Rapport Executif IA_${todayISO()}.pdf`);
 }
 
 /* =========================================================================
@@ -14090,6 +14426,19 @@ function pdfFooter(doc){
     doc.text('GEEM — EL ABBASSI Mohamed — ' + new Date().toLocaleDateString('fr-FR') + ' ' + new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}), 10, pageHeight-6);
     doc.text('Page ' + i + ' / ' + pageCount, pageWidth-10, pageHeight-6, {align:'right'});
   }
+}
+function miniSparkline(data, color, width, height){
+  width=width||60; height=height||20;
+  if(!data||data.length<2) return '';
+  const max=Math.max(...data,1);
+  const min=Math.min(...data,0);
+  const range=max-min||1;
+  const pts=data.map(function(v,i){
+    const x=Math.round(i/(data.length-1)*width);
+    const y=Math.round(height-((v-min)/range)*height*0.8-height*0.1);
+    return x+','+y;
+  }).join(' ');
+  return '<svg width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" style="display:block;"><polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/><circle cx="'+pts.split(' ').pop().split(',')[0]+'" cy="'+pts.split(' ').pop().split(',')[1]+'" r="2.5" fill="'+color+'"/></svg>';
 }
 
 // tableau d'informations compact (cellules libellé vertes + valeurs blanches),
