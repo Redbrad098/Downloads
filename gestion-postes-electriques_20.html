@@ -3744,9 +3744,16 @@ const GEEM_AI = {
     if(!GEEM_Connect.hasAnyKey()) return null;
     var cacheKey=JSON.stringify(prompt).substring(0,120);
     if(this._aiCache[cacheKey]&&(Date.now()-this._aiCache[cacheKey].ts)<this._aiCacheTTL) return this._aiCache[cacheKey].data;
+    // Add Knowledge Base context
+    var kbSystem = opts.system||'Tu es un expert en maintenance industrielle pour le parc éolien Aftissat (Morocco, EEM/Nareva). Réponds toujours en JSON valide.';
+    try{
+      GEEM_Knowledge._load();
+      var kbCtx = GEEM_Knowledge.buildContext(prompt.substring(0,200), {maxEntries:4, minConfidence:20});
+      if(kbCtx) kbSystem += '\n\n'+kbCtx+'\nUtilise ces connaissances pour enrichir ta réponse. Cite les sources.';
+    }catch(e){}
     try{
       var result=await GEEM_Connect.chat([{role:'user',content:prompt}],{
-        system:opts.system||'Tu es un expert en maintenance industrielle pour le parc éolien Aftissat (Morocco, EEM/Nareva). Réponds toujours en JSON valide.',
+        system:kbSystem,
         maxTokens:opts.maxTokens||2048,
         temperature:opts.temperature||0.3
       });
@@ -3795,6 +3802,33 @@ const GEEM_AI = {
         });
       });
       if(mfgIssues.length>0) c.push('PROBLÈMES CONNUS FABRICANTS:\n'+mfgIssues.join('\n'));
+    }catch(e){}
+    // Knowledge Base context — validated knowledge from all sources
+    try{
+      GEEM_Knowledge._load();
+      var kbStats=GEEM_Knowledge.getStats();
+      if(kbStats.total>0){
+        c.push('BASE DE CONNAISSANCES: '+kbStats.total+' entrées, '+kbStats.byValidation.validated+' validées, confiance moy. '+kbStats.avgConfidence+'%');
+        // Top validated entries relevant to current anomalies
+        var topAnomalies=(DB.anomalies||[]).filter(function(a){return a.statut!=='Clôturée';}).slice(0,3);
+        topAnomalies.forEach(function(a){
+          var desc=(a.anomalie||a.description||'').substring(0,60);
+          if(desc){
+            var kbResults=GEEM_Knowledge.findSimilarFailures(desc,a.equipement);
+            if(kbResults.length>0){
+              c.push('CONNAISSANCE ASSOCIÉE ['+desc+']:');
+              kbResults.slice(0,2).forEach(function(r){
+                c.push('  - '+r.entry.title+' (confiance:'+r.entry.confidence+'%, '+r.entry.sources.length+' sources): '+r.entry.content.substring(0,200));
+              });
+            }
+          }
+        });
+        // Recent validated knowledge
+        var validated=GEEM_Knowledge._kb.filter(function(k){return k.validationStatus==='validated';}).slice(-3);
+        validated.forEach(function(k){
+          c.push('✅ VALIDÉ: '+k.title+' — '+k.content.substring(0,150));
+        });
+      }
     }catch(e){}
     return c.join('\n');
   },
@@ -15531,7 +15565,27 @@ const GEEM_AI_Chat = {
           }
         }
         const finalSystem = system + webResearchContext;
-        const result = await GEEM_Connect.chat(messages, { system: finalSystem, maxTokens: 1024 });
+        // Add Knowledge Base context
+        let kbContext = '';
+        try{
+          GEEM_Knowledge._load();
+          var kbResults = GEEM_Knowledge.search(input, {maxResults:4, minConfidence:20});
+          if(kbResults.length > 0){
+            kbContext = '\n\n═══ BASE DE CONNAISSANCES INTERNE ═══\n'+
+              kbResults.map(function(r,i){
+                var k = r.entry;
+                return (i+1)+'. ['+k.category.toUpperCase()+'|'+k.validationStatus+'|conf:'+k.confidence+'%] '+k.title+': '+k.content.substring(0,250);
+              }).join('\n')+
+              '\nUtilise ces connaissances internes pour répondre. Cite les sources quand pertinent.';
+          }
+          // Also search similar failures if diagnostic query
+          if(isDiagnostic){
+            var failureCtx = GEEM_Knowledge.buildFailureContext(input.substring(0,100),'');
+            if(failureCtx.length > 50) kbContext += '\n\n'+failureCtx;
+          }
+        }catch(e){}
+        const finalSystemWithKB = finalSystem + kbContext;
+        const result = await GEEM_Connect.chat(messages, { system: finalSystemWithKB, maxTokens: 1024 });
         if(result && result.text){
           onDone({ text: result.text, actions: ['Résumé','KPI','Rechercher','Aide'], provider: result.provider + '/' + result.model });
           return;
@@ -15888,6 +15942,14 @@ function renderAIChat(el){
             msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg('<div class="ai-vision-badge">🧠 Vision IA</div><div style="margin-top:4px;">'+esc(aiResult.text.substring(0,1500))+'</div>', false));
           }
           GEEM_AI_Chat._history.push({role:'user',content:userMsg},{role:'bot',content:'[Vision IA] '+(parsed?(parsed.synthèse||parsed.synthese||'Analyse effectuée'):'Réponse brute')});
+          // Auto-store Vision AI findings in Knowledge Base
+          try{
+            if(parsed && parsed.anomalies && parsed.anomalies.length > 0){
+              GEEM_Knowledge.addPhotoKnowledge({findings:parsed.anomalies.map(function(a){
+                return {type:a.type||'visual',title:a.title||'Anomalie visuelle',description:a.description||'',severity:a.gravite||a.severity||'Moyen',confidence:a.confidence||60,action:a.action||a.actionCorrective||''};
+              })}, 'chat-'+Date.now(), {equipment:q});
+            }
+          }catch(e){}
         } else {
           msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("⚠️ Erreur Vision IA. Vérifiez votre clé API dans Paramètres.", false));
         }
@@ -15905,7 +15967,13 @@ function renderAIChat(el){
         try{
           let prefix = '';
           if(resp.provider) prefix = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:4px;">🤖 ' + resp.provider + '</div>';
-          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(prefix + resp.text, false));
+          const feedbackId = 'fb-'+Date.now();
+          let feedbackHtml = '<div id="'+feedbackId+'" style="display:flex;gap:4px;margin-top:6px;">'+
+            '<button onclick="GEEM_Knowledge.addFeedback({type:\'rating\',rating:5,comment:\'Utile\',author:\'Utilisateur\',authorRole:\'technician\'});this.parentElement.innerHTML=\'<span style=color:#10b981;font-size:10px>✅ Merci !</span>\';" style="background:none;border:1px solid var(--border-line);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;">👍 Utile</button>'+
+            '<button onclick="var c=prompt(\'Correction ou commentaire:\');if(c)GEEM_Knowledge.addFeedback({type:\'correction\',comment:c,correctedContent:c,author:\'Utilisateur\',authorRole:\'technician\',confidence:70});this.parentElement.innerHTML=\'<span style=color:#f59e0b;font-size:10px>📝 Enregistré</span>\';" style="background:none;border:1px solid var(--border-line);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;">✏️ Corriger</button>'+
+            '<button onclick="GEEM_Knowledge.addFeedback({type:\'rating\',rating:2,comment:\'Non utile\',author:\'Utilisateur\',authorRole:\'technician\'});this.parentElement.innerHTML=\'<span style=color:#ef4444;font-size:10px>⚠️ Noté</span>\';" style="background:none;border:1px solid var(--border-line);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;">👎</button>'+
+            '</div>';
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(prefix + resp.text + feedbackHtml, false));
           if(resp.actions && resp.actions.length) msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderActions(resp.actions));
           GEEM_AI_Chat._history.push({role:'user',content:q},{role:'bot',content:resp.text});
         }catch(err){
@@ -18603,6 +18671,12 @@ function analyzeVisionFile(file){
                 };
                 GEEM_Vision._lastAnalysis = analysis;
                 GEEM_Vision._addToHistory(analysis);
+                // Auto-store in Knowledge Base
+                try{
+                  if(analysis.findings && analysis.findings.length > 0){
+                    GEEM_Knowledge.addPhotoKnowledge({findings:analysis.findings.map(function(f){return {type:f.type||'visual',title:f.title||'',description:f.description||f.detail||'',severity:f.gravite||f.severity||'Moyen',confidence:f.confidence||60,action:f.action||f.actionCorrective||''};})}, 'vision-'+Date.now(), {equipment:context.equipment||''});
+                  }
+                }catch(e){}
                 preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
                 results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
                 logActivity('Vision IA', 'Analyse IA Vision', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
@@ -18644,6 +18718,12 @@ function analyzeVisionFile(file){
                 };
                 GEEM_Vision._lastAnalysis = analysis;
                 GEEM_Vision._addToHistory(analysis);
+                // Auto-store in Knowledge Base
+                try{
+                  if(analysis.findings && analysis.findings.length > 0){
+                    GEEM_Knowledge.addPhotoKnowledge({findings:analysis.findings.map(function(f){return {type:f.type||'visual',title:f.title||'',description:f.description||f.detail||'',severity:f.gravite||f.severity||'Moyen',confidence:f.confidence||60,action:f.action||''};})}, 'vision-'+Date.now(), {equipment:context.equipment||''});
+                  }
+                }catch(e){}
                 preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
                 results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
                 GEEM_Vision._wireActions(results);
