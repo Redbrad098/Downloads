@@ -3189,7 +3189,212 @@ const GEEM_AI = {
      ══════════════════════════════════════════════════════════════════ */
   getAllPostes(){const postes=new Set();['anomalies','interventions','visites','dangers','turbineMaintenance','networkMaintenance'].forEach(k=>{(DB[k]||[]).forEach(r=>{if(r.poste)postes.add(r.poste);});});return[...postes].sort();},
   avgDaysBetweenEvents(arr){if(arr.length<2)return 999;const dates=arr.map(a=>new Date(a.date||a.createdAt||'')).sort((a,b)=>a-b);let total=0;for(let i=1;i<dates.length;i++)total+=(dates[i]-dates[i-1])/864e5;return total/(dates.length-1);},
-  addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
+  addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;},
+
+  /* ══════════════════════════════════════════════════════════════════
+     11. LLM-POWERED AI — GEEM_Connect integration
+     ══════════════════════════════════════════════════════════════════ */
+  _aiCache:{},
+  _aiCacheTTL:300000,
+
+  async _callLLM(prompt, opts){
+    opts=opts||{};
+    if(!GEEM_Connect.hasAnyKey()) return null;
+    var cacheKey=JSON.stringify(prompt).substring(0,120);
+    if(this._aiCache[cacheKey]&&(Date.now()-this._aiCache[cacheKey].ts)<this._aiCacheTTL) return this._aiCache[cacheKey].data;
+    try{
+      var result=await GEEM_Connect.chat([{role:'user',content:prompt}],{
+        system:opts.system||'Tu es un expert en maintenance industrielle pour le parc éolien Aftissat (Morocco, EEM/Nareva). Réponds toujours en JSON valide.',
+        maxTokens:opts.maxTokens||2048,
+        temperature:opts.temperature||0.3
+      });
+      if(result&&result.text){
+        this._aiCache[cacheKey]={data:result.text,ts:Date.now()};
+        return result.text;
+      }
+    }catch(e){console.warn('[GEEM_AI] LLM error:',e);}
+    return null;
+  },
+
+  _parseAIJSON(text){
+    if(!text) return null;
+    try{
+      var c=text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
+      var m=c.match(/\{[\s\S]*\}/);
+      if(m) return JSON.parse(m[0]);
+    }catch(e){}
+    return null;
+  },
+
+  _buildParkContext(){
+    var c=[];
+    c.push('PARC AFTISSAT: 56 SG 3.6-130 + 40 GE 5.3-158 = 401.6 MW');
+    c.push('POSTE: ABB ZS2, 225/33 kV, 4×150 MVA, 10 cellules MT');
+    var a=DB.anomalies||[];
+    var o=a.filter(function(x){return x.statut!=='Clôturée';});
+    c.push('ANOMALIES: '+o.length+' ouvertes/'+a.length+' total');
+    var iv=DB.interventions||[];
+    var ec=iv.filter(function(x){return x.statut==='En cours'||x.statut==='Planifiée';});
+    c.push('INTERVENTIONS: '+ec.length+' en cours');
+    var al=DB.alarms||[];
+    var act=al.filter(function(x){return !x.acknowledged;});
+    c.push('ALARMES: '+act.length+' actives');
+    var ar=DB.articles||[];
+    var sb=ar.filter(function(x){return Number(x.quantite)<=Number(x.seuilAlerte||0);});
+    c.push('STOCK BAS: '+sb.length+' articles');
+    try{var w=GEEM_Internet._cache['weather'];if(w&&w.current)c.push('MÉTÉO: '+w.current.temperature+'°C, vent '+w.current.windSpeed+' km/h');}catch(e){}
+    return c.join('\n');
+  },
+
+  async aiDiagnose(equipContext){
+    var prompt='DIAGNOSTIC IA — Parc Aftissat\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nÉQUIPEMENT:\n'+(equipContext||'Non spécifié')+'\n\nDiagnostique et fournis en JSON:\n{"diagnostic":"<texte>","severite":"<CRITIQUE|MAJEURE|MINEURE|INFO>","causes_probables":["<cause>"],"actions_recommandees":["<action>"],"pieces_rechange":["<pièce>"],"delai":"<ex: 4-8h>","cout":"<ex: 25 000 MAD>","risque":"<texte>","confidence":<0-100>}';
+    var r=await this._callLLM(prompt,{system:'Ingénieur diagnostic expert éolien + HT. '+this._buildParkContext(),maxTokens:1500});
+    return this._parseAIJSON(r);
+  },
+
+  async aiRootCause(anomaly){
+    var prompt='ANALYSE CAUSES RACINES (RCA)\n\nANOMALIE:\n- Titre: '+(anomaly.titre||anomaly.title||'N/A')+'\n- Description: '+(anomaly.description||'N/A')+'\n- Lieu: '+(anomaly.poste||anomaly.lieu||'N/A')+'\n- Gravité: '+(anomaly.gravite||'N/A')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nRCA (Ishikawa/5 Pourquoi) en JSON:\n{"cause_racine":"<texte>","method":"<Ishikawa|5 Pourquoi>","causes":[{"categorie":"<Milieu|Méthode|Main_d_oeuvre|Matériel|Mesure>","description":"<texte>"}],"enchainement":["<cause> → <conséquence>"],"actions_correctives":["<action>"],"actions_preventives":["<action>"],"confidence":<0-100>}';
+    var r=await this._callLLM(prompt,{system:'Expert RCA installations électriques HT et éoliennes. Méthodes: Ishikawa, 5 Pourquoi, Arbre des pannes.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiGenerateWorkOrder(anomaly){
+    var prompt='ORDRE DE TRAVAIL\n\nANOMALIE:\n- Titre: '+(anomaly.titre||anomaly.title||'N/A')+'\n- Description: '+(anomaly.description||'')+'\n- Lieu: '+(anomaly.poste||anomaly.lieu||'N/A')+'\n- Gravité: '+(anomaly.gravite||'N/A')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nGénère un OT complet en JSON:\n{"titre":"<titre>","description":"<desc>","type":"<Corrective|Préventive>","priorite":"<1-Urgent|2-Haute|3-Moyenne|4-Basse>","duree":"<ex: 4h>","date_echeance":"<date>","competences":["<compétence>"],"pieces":[{"reference":"<ref>","description":"<desc>","quantite":<N>}],"outils":["<outil>"],"consignes_securite":["<consigne>"],"etapes":[{"ordre":1,"description":"<étape>","duree":"<30min>"}],"cout":"<ex: 15 000 MAD>"}';
+    var r=await this._callLLM(prompt,{system:'Chef de maintenance parc éolien. OT conformes NF C 18-510, ISO 9001.',maxTokens:2500});
+    return this._parseAIJSON(r);
+  },
+
+  async aiGenerateProcedure(equipment, task){
+    var prompt='PROCÉDURE DE MAINTENANCE\n\nÉQUIPEMENT: '+(equipment||'Non spécifié')+'\nTÂCHE: '+(task||'Non spécifié')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nProcédure en JSON:\n{"titre":"<titre>","objectif":"<objectif>","frequence":"<Mensuelle|Trimestrielle|Annuelle>","prerequis":["<prerequis>"],"epi":["<EPI>"],"materiel":["<matériel>"],"consignes_securite":["<consigne>"],"etapes":[{"ordre":1,"description":"<description>","critere":"<critère>","duree":"<durée>"}],"references_normatives":["<norme>"]}';
+    var r=await this._callLLM(prompt,{system:'Expert rédaction procédures maintenance HT + éoliennes. Conforme ISO 9001, NF C 15-100, NF C 18-510.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiCorrelateAlarms(){
+    var al=(DB.alarms||[]).filter(function(a){return !a.acknowledged;});
+    var alText=al.map(function(a){return '- ['+(a.severity||a.gravite||'?')+'] '+(a.message||a.titre||'')+' ('+(a.equipment||a.source||'')+')';}).join('\n');
+    var prompt='CORRÉLATION ALARMES SCADA\n\nALARMES ('+al.length+'):\n'+(alText||'Aucune')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse en JSON:\n{"groupes":[{"alarmes":["<alarme>"],"cause_racine":"<cause>","severite":"<CRITIQUE|MAJEURE|MINEURE>","actions":["<action>"]}],"resume":"<texte>","actions_immediates":["<action>"]}';
+    var r=await this._callLLM(prompt,{system:'Expert SCADA et gestion alarmes postes 225kV + parcs éoliens.',maxTokens:1500});
+    return this._parseAIJSON(r);
+  },
+
+  async aiExecutiveSummary(){
+    var prompt='RAPPORT EXÉCUTIF\n\nDONNÉES:\n'+this._buildParkContext()+'\nKPIs: '+JSON.stringify(this.computeKPIs())+'\n\nRapport en JSON:\n{"score_global":<0-100>,"disponibilite":"<%>","production":"<MW>","points_forts":["<texte>"],"pointsAttention":["<texte>"],"actions_prioritaires":["<action>"],"kpi_cles":{"mtbf":"<h>","mttr":"<h>","taux_dispo":"<%>"},"recommandation":"<texte>"}';
+    var r=await this._callLLM(prompt,{system:'Directeur technique parc éolien. Rapport exécutif concis, orienté décision.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  /* ══════════════════════════════════════════════════════════════════
+     12. UI — AI ANALYSIS PANELS
+     ══════════════════════════════════════════════════════════════════ */
+  renderAIInsightsPanel(){
+    if(!GEEM_Connect.hasAnyKey()) return '<div style="padding:12px;background:var(--bg-raised);border-radius:8px;font-size:12px;color:var(--text-faint);border:1px dashed var(--border-line);">⚡ Ajoutez une clé API OpenRouter/Groq dans <strong>Paramètres</strong> pour activer l\'analyse IA.</div>';
+    var h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">';
+    h+='<button class="btn btn-sm btn-primary" id="aiExecSummary" onclick="GEEM_AI._runExecSummary()">🧠 Rapport Exécutif IA</button>';
+    h+='<button class="btn btn-sm" id="aiAlarmCorr" onclick="GEEM_AI._runAlarmCorrelation()">🔔 Corrélation Alarmes</button>';
+    h+='</div>';
+    h+='<div id="aiInsightResult" style="margin-top:8px;"></div>';
+    return h;
+  },
+
+  async _runExecSummary(){
+    var el=document.getElementById('aiInsightResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Génération du rapport exécutif IA…</div>';
+    var data=await this.aiExecutiveSummary();
+    if(!data){el.innerHTML='<div style="padding:12px;color:var(--accent-red);font-size:12px;">⚠️ Erreur IA — vérifiez votre clé API dans Paramètres</div>';return;}
+    el.innerHTML=this._renderAIResult('🧠 Rapport Exécutif IA',data,[
+      {label:'Score global',value:data.score_global+'/100'},
+      {label:'Disponibilité',value:data.disponibilite},
+      {label:'Production',value:data.production},
+      {label:'MTBF',value:data.kpi_cles&&data.kpi_cles.mtbf},
+      {label:'MTTR',value:data.kpi_cles&&data.kpi_cles.mttr}
+    ],data.recommandation);
+  },
+
+  async _runAlarmCorrelation(){
+    var el=document.getElementById('aiInsightResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Corrélation des alarmes en cours…</div>';
+    var data=await this.aiCorrelateAlarms();
+    if(!data){el.innerHTML='<div style="padding:12px;color:var(--accent-red);font-size:12px;">⚠️ Erreur IA</div>';return;}
+    var h=this._renderAIResult('🔔 Corrélation Alarmes',data,null,data.resume);
+    if(data.groupes&&data.groupes.length>0){
+      h+='<div style="margin-top:8px;">';
+      data.groupes.forEach(function(g,i){
+        var sevColor=g.severite==='CRITIQUE'?'#ef4444':g.severite==='MAJEURE'?'#f59e0b':'#3b82f6';
+        h+='<div style="padding:8px;margin-bottom:6px;border-radius:6px;border-left:3px solid '+sevColor+';background:var(--bg-raised);font-size:11px;">';
+        h+='<strong>Groupe '+(i+1)+' — '+esc(g.severite||'')+'</strong><br>';
+        h+='<span style="color:var(--text-faint);">Cause: '+esc(g.cause_racine||'')+'</span><br>';
+        if(g.actions)h+=g.actions.map(function(a){return '• '+esc(a);}).join('<br>');
+        h+='</div>';
+      });
+      h+='</div>';
+    }
+    var el2=document.getElementById('aiInsightResult');if(el2)el2.innerHTML=h;
+  },
+
+  _renderAIResult(title, data, metrics, summary){
+    var h='<div style="background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;">';
+    h+='<h4 style="margin:0 0 10px;font-size:13px;">'+title+'</h4>';
+    if(metrics&&metrics.length>0){
+      h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-bottom:10px;">';
+      metrics.forEach(function(m){
+        if(m.value) h+='<div style="text-align:center;padding:8px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:14px;font-weight:700;color:var(--accent);">'+esc(String(m.value))+'</div><div style="font-size:9px;color:var(--text-faint);">'+esc(m.label)+'</div></div>';
+      });
+      h+='</div>';
+    }
+    if(summary) h+='<div style="font-size:12px;color:var(--text-secondary);padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid var(--accent);">'+esc(summary)+'</div>';
+    if(data.points_forts){h+='<div style="margin-top:8px;font-size:11px;"><strong>Points forts:</strong> '+data.points_forts.map(function(p){return esc(p);}).join(' · ')+'</div>';}
+    if(data.pointsAttention){h+='<div style="margin-top:4px;font-size:11px;"><strong>Points d\'attention:</strong> '+data.pointsAttention.map(function(p){return esc(p);}).join(' · ')+'</div>';}
+    if(data.actions_prioritaires){h+='<div style="margin-top:4px;font-size:11px;"><strong>Actions prioritaires:</strong> '+data.actions_prioritaires.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';}
+    if(data.recommandation) h+='<div style="margin-top:8px;padding:8px;background:rgba(14,148,136,.06);border-radius:6px;font-size:11px;border-left:3px solid var(--accent);"><strong>Recommandation:</strong> '+esc(data.recommandation)+'</div>';
+    h+='</div>';
+    return h;
+  },
+
+  async runAnomalyAI(anomalyId, resultEl){
+    var anomaly=(DB.anomalies||[]).find(function(a){return a.id===anomalyId;});
+    if(!anomaly){toast('Anomalie non trouvée',true);return;}
+    if(!GEEM_Connect.hasAnyKey()){toast('Configurez une clé API dans Paramètres',true);return;}
+    resultEl.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse IA en cours…</div>';
+    var rca=await this.aiRootCause(anomaly);
+    var wo=await this.aiGenerateWorkOrder(anomaly);
+    var h='';
+    if(rca){
+      h+='<div style="background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;margin-bottom:10px;">';
+      h+='<h4 style="margin:0 0 10px;font-size:13px;">🔍 Analyse Causes Racines (IA)</h4>';
+      h+='<div style="font-size:12px;margin-bottom:8px;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #ef4444;"><strong>Cause racine:</strong> '+esc(rca.cause_racine||'')+' <span style="color:var(--text-faint);">('+esc(rca.method||'')+')</span></div>';
+      if(rca.causes&&rca.causes.length>0){
+        rca.causes.forEach(function(c){
+          h+='<div style="font-size:11px;padding:4px 0;border-bottom:1px solid var(--border-line);"><span style="color:var(--accent);font-weight:700;">['+esc(c.categorie||'')+']</span> '+esc(c.description||'')+'</div>';
+        });
+      }
+      if(rca.enchainement&&rca.enchainement.length>0){h+='<div style="margin-top:8px;font-size:11px;color:var(--text-faint);">Enchaînement: '+rca.enchainement.map(function(e){return esc(e);}).join(' → ')+'</div>';}
+      if(rca.actions_correctives){h+='<div style="margin-top:8px;font-size:11px;"><strong>Actions correctives:</strong><br>'+rca.actions_correctives.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';}
+      if(rca.actions_preventives){h+='<div style="margin-top:4px;font-size:11px;"><strong>Actions préventives:</strong><br>'+rca.actions_preventives.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';}
+      h+='<div style="margin-top:6px;font-size:10px;color:var(--text-faint);">Confiance IA: '+(rca.confidence||70)+'%</div>';
+      h+='</div>';
+    }
+    if(wo){
+      h+='<div style="background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;margin-bottom:10px;">';
+      h+='<h4 style="margin:0 0 10px;font-size:13px;">📋 Ordre de Travail Généré (IA)</h4>';
+      h+='<div style="font-size:12px;margin-bottom:6px;"><strong>'+esc(wo.titre||'')+'</strong></div>';
+      h+='<div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;">'+esc(wo.description||'')+'</div>';
+      h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;margin-bottom:8px;">';
+      h+='<div>Type: <strong>'+esc(wo.type||'')+'</strong></div>';
+      h+='<div>Priorité: <strong>'+esc(wo.priorite||'')+'</strong></div>';
+      h+='<div>Durée: '+esc(wo.duree||'')+'</div>';
+      h+='<div>Coût: '+esc(wo.cout||'')+'</div>';
+      if(wo.date_echeance) h+='<div>Échéance: '+esc(wo.date_echeance)+'</div>';
+      h+='</div>';
+      if(wo.consignes_securite&&wo.consignes_securite.length>0){h+='<div style="padding:8px;background:rgba(239,68,68,.06);border-radius:6px;font-size:11px;margin-bottom:6px;border-left:3px solid #ef4444;"><strong>🔒 Sécurité:</strong><br>'+wo.consignes_securite.map(function(s){return '• '+esc(s);}).join('<br>')+'</div>';}
+      if(wo.etapes&&wo.etapes.length>0){h+='<div style="font-size:11px;"><strong>Étapes:</strong><br>'+wo.etapes.map(function(e){return '<span style="color:var(--accent);">'+e.ordre+'.</span> '+esc(e.description)+' <span style="color:var(--text-faint);">('+esc(e.duree||'')+')</span>';}).join('<br>')+'</div>';}
+      if(wo.pieces&&wo.pieces.length>0){h+='<div style="margin-top:6px;font-size:11px;"><strong>Pièces:</strong> '+wo.pieces.map(function(p){return esc(p.reference||'')+' ×'+p.quantite;}).join(', ')+'</div>';}
+      h+='</div>';
+    }
+    if(!rca&&!wo) h='<div style="padding:12px;color:var(--text-faint);font-size:12px;">⚠️ Analyse IA non disponible</div>';
+    resultEl.innerHTML=h;
+    logActivity('Vision IA','RCA+OT IA',anomaly.titre||anomaly.title||'Anomalie','RCA: '+(rca?'OK':'N/A')+' | OT: '+(wo?'OK':'N/A'));
+  }
 };
 
 // --- IndexedDB : stockage des fichiers (photos, documents...), capacité bien plus
@@ -5522,6 +5727,17 @@ function renderDashboard(el){
       <h3 style="display:flex;align-items:center;gap:8px;">${ICONS.bolt} Insights IA — Analyse intelligente</h3>
       <div id="aiInsightsContainer">${skeletonLines(3,'w100')}</div>
     </div>
+    <div class="panel" style="border-left:3px solid #6366f1;">
+      <h3 style="display:flex;align-items:center;gap:8px;">🧠 IA Expert — Analyse LLM</h3>
+      <div style="margin-bottom:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="dashAiExec" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;">🧠 Rapport Exécutif IA</button>
+          <button class="btn btn-sm" id="dashAiAlarm" style="background:linear-gradient(135deg,#8b5cf6,#a855f7);color:white;border:none;">🔔 Corrélation Alarmes IA</button>
+          <button class="btn btn-sm" id="dashAiDiag" style="background:linear-gradient(135deg,#ec4899,#f43f5e);color:white;border:none;">🩺 Diagnostic IA</button>
+        </div>
+      </div>
+      <div id="dashAiResult" style="font-size:12px;color:var(--text-faint);">${GEEM_Connect.hasAnyKey()?'Cliquez sur un bouton pour lancer l\'analyse IA.':'Ajoutez une clé API dans Paramètres pour activer l\'IA Expert.'}</div>
+    </div>
     <div class="panel">
       <h3>À surveiller</h3>
       <div class="grid grid-2">
@@ -5535,6 +5751,41 @@ function renderDashboard(el){
     `;
     document.getElementById('dashStockPdf').onclick = ()=>exportStockReportPdf(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
     document.getElementById('dashStockWord').onclick = ()=>exportStockReportWord(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
+    const dashAiExec=document.getElementById('dashAiExec');
+    const dashAiAlarm=document.getElementById('dashAiAlarm');
+    const dashAiDiag=document.getElementById('dashAiDiag');
+    if(dashAiExec) dashAiExec.onclick=async()=>{
+      const el=document.getElementById('dashAiResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Génération du rapport exécutif IA…';
+      const data=await GEEM_AI.aiExecutiveSummary();
+      el.innerHTML=data?GEEM_AI._renderAIResult('🧠 Rapport Exécutif IA',data,[{label:'Score global',value:data.score_global+'/100'},{label:'Disponibilité',value:data.disponibilite},{label:'Production',value:data.production},{label:'MTBF',value:data.kpi_cles&&data.kpi_cles.mtbf},{label:'MTTR',value:data.kpi_cles&&data.kpi_cles.mttr}],data.recommandation):'<span style="color:var(--accent-red);">⚠️ Erreur IA — vérifiez votre clé API</span>';
+    };
+    if(dashAiAlarm) dashAiAlarm.onclick=async()=>{
+      const el=document.getElementById('dashAiResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Corrélation des alarmes en cours…';
+      const data=await GEEM_AI.aiCorrelateAlarms();
+      if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Erreur IA</span>';return;}
+      let h=GEEM_AI._renderAIResult('🔔 Corrélation Alarmes',data,null,data.resume);
+      if(data.groupes&&data.groupes.length>0){
+        h+='<div style="margin-top:8px;">';
+        data.groupes.forEach(function(g,i){
+          var sevColor=g.severite==='CRITIQUE'?'#ef4444':g.severite==='MAJEURE'?'#f59e0b':'#3b82f6';
+          h+='<div style="padding:8px;margin-bottom:6px;border-radius:6px;border-left:3px solid '+sevColor+';background:var(--bg-raised);font-size:11px;">';
+          h+='<strong>Groupe '+(i+1)+' — '+esc(g.severite||'')+'</strong><br>';
+          h+='<span style="color:var(--text-faint);">Cause: '+esc(g.cause_racine||'')+'</span><br>';
+          if(g.actions)h+=g.actions.map(function(a){return '• '+esc(a);}).join('<br>');
+          h+='</div>';
+        });
+        h+='</div>';
+      }
+      el.innerHTML=h;
+    };
+    if(dashAiDiag) dashAiDiag.onclick=async()=>{
+      const el=document.getElementById('dashAiResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Diagnostic du parc en cours…';
+      const data=await GEEM_AI.aiDiagnose('Parc éolien Aftissat — diagnostic global demandé depuis le tableau de bord');
+      el.innerHTML=data?GEEM_AI._renderAIResult('🩺 Diagnostic IA Parc Aftissat',data,[{label:'Sévérité',value:data.severite},{label:'Confiance',value:data.confidence+'%'},{label:'Délai',value:data.delai},{label:'Coût',value:data.cout}],data.risque):'<span style="color:var(--accent-red);">⚠️ Erreur IA — vérifiez votre clé API</span>';
+    };
     // AI Insights — maintenant que le DOM est peuplé
     setTimeout(runAIInsights, 100);
   });
@@ -6328,10 +6579,12 @@ function openDetail(moduleKey, id){
           ${cfg.fields.filter(f=>f.type!=='file').map(f=>`<div class="detail-item ${f.full?'full':''}"><div class="dl">${f.label}</div><div class="dv">${esc(fieldDisplayValue(f, record))}</div></div>`).join('')}
           <div class="detail-item full"><div class="dl">Pièces jointes</div><div class="file-list">${attachHTML}</div></div>
         </div>
+        ${moduleKey==='anomalies' && GEEM_Connect.hasAnyKey() ? `<div id="aiAnomalyResult" style="margin-top:12px;"></div>` : ''}
       </div>
       <div class="modal-foot">
         <button class="btn btn-danger" id="delBtn">${ICONS.trash}Supprimer</button>
         <button class="btn btn-ghost" id="dupBtn" title="Dupliquer">${ICONS.copy}Dupliquer</button>
+        ${moduleKey==='anomalies' && GEEM_Connect.hasAnyKey() ? `<button class="btn btn-primary" id="aiAnomalyBtn" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;white-space:nowrap;">🧠 Analyse IA</button>` : ''}
         <div class="spacer"></div>
         <button class="btn btn-ghost" id="printBtn" title="Impression rapide">${ICONS.print}Imprimer</button>
         <button class="btn btn-ghost" id="expWordBtn">${ICONS.word}Word</button>
@@ -6371,6 +6624,8 @@ function openDetail(moduleKey, id){
   document.getElementById('printBtn').onclick = ()=>quickPrint(cfg.label, cfg.fields.filter(f=>f.type!=='file'), record);
   document.getElementById('expWordBtn').onclick = ()=>exportRecordWord(moduleKey, record);
   document.getElementById('expPdfBtn').onclick = ()=>exportRecordPdf(moduleKey, record);
+  const aiAnomalyBtn=document.getElementById('aiAnomalyBtn');
+  if(aiAnomalyBtn) aiAnomalyBtn.onclick = ()=>GEEM_AI.runAnomalyAI(record.id, document.getElementById('aiAnomalyResult'));
 }
 
 /* =========================================================================
