@@ -3474,6 +3474,41 @@ const GEEM_AI = {
     var prompt='RAPPORT MENSUEL — '+now.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+'\n\nMOIS EN COURS:\n- Anomalies: '+curMonthAnomalies.length+' (critiques: '+curMonthAnomalies.filter(function(a){return a.gravite==='Critique';}).length+')\n- Interventions: '+curMonthInterventions.length+' (terminées: '+curMonthInterventions.filter(function(i){return i.statut==='Terminée';}).length+')\n\nMOIS PRÉCÉDENT:\n- Anomalies: '+prevMonthAnomalies.length+'\n- Interventions: '+prevMonthInterventions.length+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nGénère un rapport mensuel en JSON:\n{"titre":"<titre>","resume_direction":"<synthèse 3-4 lignes pour direction>","section.activite":{"resume":"<texte>","indicateurs":{"anomalies":"<N> (+/-X vs mois préc.)","interventions":"<N>","taux_resolution":"<%>","mtbf":"<j>","mttr":"<h>"}},"section.securite":{"resume":"<texte>","incidents":<N>,"presque_accidents":<N>},"section.stock":{"resume":"<texte>","alertes":<N>,"valeur":<MAD>,"reappro":"<O/N>"},"section.prevision":{"mois_prochain":["<prévision>"],"budget":"<MAD>"},"conclusion":"<texte>"}';
     var r=await this._callLLM(prompt,{system:'Directeur maintenance. Rapport mensuel pour direction générale EEM/Nareva. Concis, orienté KPIs, comparatif mensuel.',maxTokens:2500});
     return this._parseAIJSON(r);
+  },
+
+  async aiHSECompliance(){
+    var dangers=(DB.dangers||[]);
+    var permits=(DB.permits||[]);
+    var incidents=(DB.incidents||[]);
+    var activePermits=permits.filter(function(p){return p.statut==='Actif';});
+    var untreatedDangers=dangers.filter(function(d){return d.statut!=='Traitée'&&d.statut!=='Clôturée';});
+    var recentIncidents=incidents.filter(function(i){return i.date&&new Date(i.date)>new Date(Date.now()-90*86400000);});
+    var prompt='AUDIT HSE — Parc Aftissat\n\nDONNÉES:\n- Dangers actifs: '+untreatedDangers.length+'/'+dangers.length+' total\n- Permis actifs: '+activePermits.length+'/'+permits.length+' total\n- Incidents 90j: '+recentIncidents.length+'\n\nDANGERS PAR GRAVITÉ:\n'+dangers.map(function(d){return '- ['+((d.niveauRisque||'?'))+'] '+(d.description||d.situation||'')+' ('+d.statut+')';}).join('\n')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse HSE en JSON:\n{"score_securite":<0-100>,"resume":"<synthèse>","risques_majeurs":[{"description":"<risque>","niveau":"<Élevé|Moyen|Faible>","mesures":["<mesure>"]}],"conformite":{"epi":"<Conforme|Non conforme|Partiel>","permis":"<Conforme|Non conforme>","incidents":"<Analyse>"},"recommandations":["<recommandation>"],"actions_immediates":["<action>"],"budget_prevention":<MAD>,"prochaine_audit":"<date>"}';
+    var r=await this._callLLM(prompt,{system:'Responsable HSE installations électriques HT. Conformité NF C 18-510, ISO 45001, réglementation marocaine.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiISOCompliance(){
+    var isoActions=(DB.isoActions||[]);
+    var openCAPA=isoActions.filter(function(a){return a.statut!=='Clôturée';});
+    var critCAPA=openCAPA.filter(function(a){return a.priorite==='Critique'||a.priorite==='Haute';});
+    var prompt='AUDIT ISO — Parc Aftissat\n\nDONNÉES:\n- Actions ISO totales: '+isoActions.length+'\n- CAPA ouvertes: '+openCAPA.length+'\n- CAPA critiques/hautes: '+critCAPA.length+'\n\nCAPA OUVERTES:\n'+openCAPA.map(function(a){return '- ['+(a.priorite||'?')+'/'+(a.statut||'?')+'] '+(a.description||a.titre||'')+' — '+((a.echeance||a.dateEcheance||'N/A'));}).join('\n')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse ISO en JSON:\n{"score_conformite":<0-100>,"resume":"<synthèse>","ecarts_detectes":[{"domaine":"<domaine>","description":"<écart>","gravite":"<Majeure|Mineure>","reference":"<clause ISO>"}],"capa_priorisees":[{"ref":"<réf>","action":"<action>","delai":"<délai>","responsable":"<responsable>","risque":"<risque si non traitée>"}],"recommandations":["<recommandation>"],"prochain_audit_interne":"<date>","budget_audit":<MAD>}';
+    var r=await this._callLLM(prompt,{system:'Auditeur ISO 9001/14001/45001. Conformité NF C 18-510, ISO 55001 management actifs.',maxTokens:2000});
+    return this._parseAIJSON(r);
+  },
+
+  async aiEquipmentLifecycle(){
+    var equipment=(DB.equipment||[]);
+    var anomalies=(DB.anomalies||[]);
+    var interventions=(DB.interventions||[]);
+    var eqSummary=equipment.map(function(e){
+      var eqAnomalies=anomalies.filter(function(a){return (a.equipement||a.installation||'')===e.nom;});
+      var eqInterventions=interventions.filter(function(i){return (i.equipement||'')===e.nom;});
+      return e.nom+' ('+(e.type||e.modele||'')+') — âge: '+(e.age||e.anneesService||'?')+' ans, anomalies: '+eqAnomalies.length+', interventions: '+eqInterventions.length;
+    }).join('\n');
+    var prompt='CYCLE DE VIE ÉQUIPEMENTS — Parc Aftissat\n\nÉQUIPEMENTS ('+equipment.length+'):\n'+(eqSummary||'Aucun équipé enregistré')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse du cycle de vie en JSON:\n{"resume":"<synthèse>","equipements_critiques":[{"nom":"<nom>","age":"<ans>","etat":"<Moyen|Dégradé|Critique>","risque":"<risque>","fin_prevue":"<date>","action":"<remplacement|révision|maintenance>","cout":<MAD>}],"obsolescence":[{"nom":"<nom>","raison":"<raison>","alternative":"<alternative>","delai":"<délai>"}],"budget_remplacement":<MAD>,"plan_maintenance_lifecycle":[{"equipement":"<nom>","travaux":["<travail>"],"periode":"<période>","budget":<MAD>}]}';
+    var r=await this._callLLM(prompt,{system:'Ingénieur fiabilité et gestion du cycle de vie équipements. ISO 55001, analyse LCC, MTBF prédictif.',maxTokens:2500});
+    return this._parseAIJSON(r);
   }
 };
 
@@ -6253,6 +6288,27 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
       </div>
       <div id="aiStockResult" style="font-size:12px;color:var(--text-faint);">Analyse des tendances de consommation et prévision des réapprovisionnements.</div>
     </div>` : ''}
+    ${moduleKey==='hse' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #ef4444;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🛡️ Audit HSE IA</h3>
+        <button class="btn btn-sm" id="aiHSEAudit" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:white;border:none;">🛡️ Auditer HSE</button>
+      </div>
+      <div id="aiHSEResult" style="font-size:12px;color:var(--text-faint);">Analyse conformité sécurité, risques, EPI, permis de travail.</div>
+    </div>` : ''}
+    ${moduleKey==='iso' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #6366f1;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">📋 Audit ISO IA</h3>
+        <button class="btn btn-sm" id="aiISOAudit" style="background:linear-gradient(135deg,#6366f1,#4f46e5);color:white;border:none;">📋 Auditer ISO</button>
+      </div>
+      <div id="aiISOResult" style="font-size:12px;color:var(--text-faint);">Analyse conformité ISO 9001/45001, écarts CAPA, priorisation actions.</div>
+    </div>` : ''}
+    ${moduleKey==='equipment' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #14b8a6;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">⚙️ Cycle de vie équipements IA</h3>
+        <button class="btn btn-sm" id="aiEquipLifecycle" style="background:linear-gradient(135deg,#14b8a6,#0d9488);color:white;border:none;">⚙️ Analyser lifecycle</button>
+      </div>
+      <div id="aiEquipResult" style="font-size:12px;color:var(--text-faint);">Prédiction fin de vie, obsolescence, plan de remplacement et maintenance.</div>
+    </div>` : ''}
     <div class="table-wrap${tagIsMode(moduleKey)?' tag-mode':''}">
       <table>
         <thead><tr>${tagIsMode(moduleKey)?`<th class="tag-col"><input type="checkbox" id="tagAll_${moduleKey}" title="Tout sélectionner"></th>`:''}${cfg.columns.map(c=>{
@@ -6372,6 +6428,90 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
     if(data.alertes_critiques&&data.alertes_critiques.length>0) h+='<div style="margin-top:6px;padding:6px;background:rgba(239,68,68,.06);border-radius:4px;font-size:11px;color:var(--accent-red);"><strong>🚨 Rupture imminente:</strong> '+data.alertes_critiques.map(function(a){return esc(a);}).join(', ')+'</div>';
     if(data.budget_reapprovisionnement) h+='<div style="margin-top:6px;padding:6px 10px;background:rgba(245,158,11,.08);border-radius:4px;font-size:12px;font-weight:600;">💰 Budget réappro: '+data.budget_reapprovisionnement.toLocaleString('fr-FR')+' DH</div>';
     if(data.recommandations&&data.recommandations.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>💡 Recommandations:</strong><br>'+data.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
+    el.innerHTML=h;
+  };
+  const aiHSEAudit=document.getElementById('aiHSEAudit');
+  if(aiHSEAudit) aiHSEAudit.onclick=async()=>{
+    const el=document.getElementById('aiHSEResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Audit HSE en cours…';
+    const data=await GEEM_AI.aiHSECompliance();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Audit HSE indisponible</span>';return;}
+    let h='';
+    var scoreColor=(data.score_securite||0)>70?'var(--brand-green)':(data.score_securite||0)>40?'var(--accent-amber)':'var(--accent-red)';
+    h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:20px;font-weight:700;color:'+scoreColor+';">'+(data.score_securite||0)+'/100</div><div style="font-size:9px;color:var(--text-faint);">Score sécurité</div></div>';
+    if(data.conformite){
+      Object.entries(data.conformite).forEach(function([k,v]){
+        var c=v==='Conforme'?'var(--brand-green)':'var(--accent-red)';
+        h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:12px;font-weight:700;color:'+c+';">'+esc(v)+'</div><div style="font-size:9px;color:var(--text-faint);">'+esc(k.toUpperCase())+'</div></div>';
+      });
+    }
+    h+='</div>';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #ef4444;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.risques_majeurs&&data.risques_majeurs.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">⚠️ Risques majeurs</div>';
+      data.risques_majeurs.forEach(function(r){
+        var rColor=r.niveau==='Élevé'?'var(--accent-red)':r.niveau==='Moyen'?'var(--accent-amber)':'var(--brand-green)';
+        h+='<div style="padding:6px 8px;margin-bottom:4px;border-radius:4px;background:var(--bg-raised);font-size:11px;border-left:3px solid '+rColor+';"><strong>'+esc(r.description||'')+'</strong> <span style="color:var(--text-faint);">('+esc(r.niveau||'')+')</span>';
+        if(r.mesures) h+='<br>'+r.mesures.map(function(m){return '• '+esc(m);}).join('<br>');
+        h+='</div>';
+      });
+    }
+    if(data.actions_immediates&&data.actions_immediates.length>0) h+='<div style="margin-top:6px;font-size:11px;"><strong>🚨 Actions immédiates:</strong><br>'+data.actions_immediates.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';
+    if(data.budget_prevention) h+='<div style="margin-top:6px;padding:6px 10px;background:rgba(239,68,68,.08);border-radius:4px;font-size:12px;font-weight:600;">💰 Budget prévention: '+data.budget_prevention.toLocaleString('fr-FR')+' DH</div>';
+    el.innerHTML=h;
+  };
+  const aiISOAudit=document.getElementById('aiISOAudit');
+  if(aiISOAudit) aiISOAudit.onclick=async()=>{
+    const el=document.getElementById('aiISOResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Audit ISO en cours…';
+    const data=await GEEM_AI.aiISOCompliance();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Audit ISO indisponible</span>';return;}
+    let h='';
+    var scoreColor=(data.score_conformite||0)>70?'var(--brand-green)':(data.score_conformite||0)>40?'var(--accent-amber)':'var(--accent-red)';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;display:inline-block;margin-bottom:8px;"><div style="font-size:20px;font-weight:700;color:'+scoreColor+';">'+(data.score_conformite||0)+'/100</div><div style="font-size:9px;color:var(--text-faint);">Conformité ISO</div></div>';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #6366f1;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.ecarts_detectes&&data.ecarts_detectes.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">🔍 Écarts détectés</div>';
+      data.ecarts_detectes.forEach(function(e){
+        var eColor=e.gravite==='Majeure'?'var(--accent-red)':'var(--accent-amber)';
+        h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:var(--bg-raised);font-size:11px;border-left:3px solid '+eColor+';"><strong>['+esc(e.reference||'')+'] '+esc(e.domaine||'')+'</strong> — '+esc(e.description||'')+' <span style="color:var(--text-faint);">'+esc(e.gravite||'')+'</span></div>';
+      });
+    }
+    if(data.capa_priorisees&&data.capa_priorisees.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">🎯 CAPA priorisées</div>';
+      data.capa_priorisees.forEach(function(c){
+        h+='<div style="padding:6px 8px;margin-bottom:3px;border-radius:4px;background:rgba(99,102,241,.04);font-size:11px;"><strong>'+esc(c.ref||'')+'</strong> — '+esc(c.action||'')+'<div style="font-size:10px;color:var(--text-faint);">Délai: '+esc(c.delai||'')+' · Risque: '+esc(c.risque||'')+'</div></div>';
+      });
+    }
+    el.innerHTML=h;
+  };
+  const aiEquipLifecycle=document.getElementById('aiEquipLifecycle');
+  if(aiEquipLifecycle) aiEquipLifecycle.onclick=async()=>{
+    const el=document.getElementById('aiEquipResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse cycle de vie en cours…';
+    const data=await GEEM_AI.aiEquipmentLifecycle();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse lifecycle indisponible</span>';return;}
+    let h='';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #14b8a6;font-size:12px;margin-bottom:8px;">'+esc(data.resume)+'</div>';
+    if(data.equipements_critiques&&data.equipements_critiques.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin-bottom:4px;">⚠️ Équipements critiques</div>';
+      data.equipements_critiques.forEach(function(e){
+        var eColor=e.etat==='Critique'?'var(--accent-red)':e.etat==='Dégradé'?'var(--accent-amber)':'var(--brand-green)';
+        h+='<div style="padding:6px 8px;margin-bottom:4px;border-radius:4px;background:var(--bg-raised);font-size:11px;border-left:3px solid '+eColor+';">';
+        h+='<div style="display:flex;justify-content:space-between;"><strong>'+esc(e.nom||'')+'</strong><span style="font-size:10px;color:'+eColor+';">'+esc(e.etat||'')+'</span></div>';
+        h+='<div style="font-size:10px;color:var(--text-faint);">Âge: '+esc(e.age||'')+' ans · Fin prévue: '+esc(e.fin_prevue||'')+' · Action: '+esc(e.action||'')+'</div>';
+        if(e.cout) h+='<div style="font-size:10px;color:var(--accent-amber);">Coût: '+e.cout.toLocaleString('fr-FR')+' DH</div>';
+        h+='</div>';
+      });
+    }
+    if(data.obsolescence&&data.obsolescence.length>0){
+      h+='<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">🔄 Obsolescence</div>';
+      data.obsolescence.forEach(function(o){
+        h+='<div style="padding:5px 8px;margin-bottom:3px;border-radius:4px;background:rgba(20,184,166,.04);font-size:11px;"><strong>'+esc(o.nom||'')+'</strong> — '+esc(o.raison||'')+'<div style="font-size:10px;color:var(--text-faint);">Alternative: '+esc(o.alternative||'')+' · Délai: '+esc(o.delai||'')+'</div></div>';
+      });
+    }
+    if(data.budget_remplacement) h+='<div style="margin-top:8px;padding:6px 10px;background:rgba(20,184,166,.08);border-radius:4px;font-size:12px;font-weight:600;">💰 Budget remplacement: '+data.budget_remplacement.toLocaleString('fr-FR')+' DH</div>';
     el.innerHTML=h;
   };
   el.querySelectorAll('thead th[data-sort-key]').forEach(th=>{
