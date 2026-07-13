@@ -14334,22 +14334,277 @@ const GEEM_Vision = {
     GEEM_Vision._lastAnalysis = analysis;
     GEEM_Vision._addToHistory(analysis);
     preview.innerHTML = '<img src="'+dataUrl+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
-    results.innerHTML = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:8px;">📷 Analyse pixel locale (hors ligne)</div>' + GEEM_Vision._renderExpertReport(analysis, context);
+    analysis.mode = 'pixel';
+    results.innerHTML = '<div style="font-size:10px;color:var(--text-faint);margin-bottom:8px;">🔍 Analyse pixel locale (hors ligne)</div>' + GEEM_Vision._renderExpertReport(analysis, context);
     logActivity('Vision IA', 'Analyse Pixel', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
     toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-    results.querySelectorAll('.vf-action[data-action]').forEach(function(el){
-      el.addEventListener('click', function(){toast(el.getAttribute('data-action'));});
+    GEEM_Vision._wireActions(results);
+  },
+
+  _wireActions(container){
+    container.querySelectorAll('.vf-action[data-action]').forEach(function(el){
+      el.addEventListener('click', function(){ toast(el.getAttribute('data-action')); });
     });
-  }
+    container.querySelectorAll('[data-create-intervention]').forEach(function(el){
+      el.addEventListener('click', function(){
+        var type = el.getAttribute('data-create-intervention');
+        route = 'interventions'; renderAll();
+        setTimeout(function(){ openForm('interventions'); }, 300);
+      });
+    });
+  },
+
+  _buildAIPrompt(context, localAnalysis){
+    var ctxLines = [];
+    ctxLines.push('Tu es un ingénieur maintenance senior avec 25 ans d\'expérience en inspection visuelle d\'installations électriques et éoliennes.');
+    ctxLines.push('Tu inspectes le Parc Éolien Aftissat (Boujdour, Maroc) — opéré par EEM/Nareva.');
+    ctxLines.push('');
+    ctxLines.push('COMPLEXE AFTISSAT:');
+    ctxLines.push('- Phase 1: 56 éoliennes Siemens Gamesa SWT-3.6-130 (3.6 MW, rotor 130m, hub 92m) — AST-SG-01 à AST-SG-56');
+    ctxLines.push('- Phase 2: 40 éoliennes GE Vernova Cypress GE5.3-158 (5.3 MW, rotor 158m, hub 105m) — AST-GE-01 à AST-GE-40');
+    ctxLines.push('- Poste: ABB ZS2, 225/33 kV, 4 × 150 MVA = 600 MVA, 10 cellules MT');
+    ctxLines.push('- Lignes: 2 entrées 400 kV ONEE');
+    ctxLines.push('');
+    try {
+      var w = GEEM_Internet._cache['weather'];
+      if(w && w.current){
+        ctxLines.push('MÉTÉO ACTUELLE:');
+        ctxLines.push('- Température: ' + w.current.temperature + '°C, ressentie: ' + (w.current.apparentTemperature||w.current.temperature) + '°C');
+        ctxLines.push('- Vent: ' + w.current.windSpeed + ' km/h, rafales: ' + (w.current.windGusts||'N/A') + ' km/h');
+        ctxLines.push('- Conditions: ' + (w.current.weatherDescription||'Non disponible'));
+        ctxLines.push('- Humidité: ' + (w.current.humidity||'N/A') + '%');
+        ctxLines.push('');
+      }
+    } catch(e){}
+    if((DB.anomalies||[]).length > 0){
+      var openAnom = DB.anomalies.filter(function(a){return a.statut!=='Clôturée';});
+      ctxLines.push('ANOMALIES EN COURS: ' + openAnom.length + ' anomalie(s) ouverte(s) dans le GMAO.');
+      if(openAnom.length > 0 && openAnom.length <= 5){
+        openAnom.slice(0,5).forEach(function(a){ ctxLines.push('- ' + (a.titre||a.title||'') + ' [' + (a.statut||'') + '] ' + (a.poste||a.lieu||'')); });
+      }
+      ctxLines.push('');
+    }
+    if(context.lieu) ctxLines.push('LIEU D\'INSPECTION: ' + context.lieu);
+    if(context.type_equipement) ctxLines.push('ÉQUIPEMENT CIBLE: ' + context.type_equipement);
+    if(context.notes) ctxLines.push('NOTES INSPECTEUR: ' + context.notes);
+    ctxLines.push('');
+    if(localAnalysis && localAnalysis.findings && localAnalysis.findings.length > 0){
+      ctxLines.push('ANALYSE PRÉLIMINAIRE (pixel): ' + localAnalysis.findings.length + ' signal(s) détecté(s) par analyse locale.');
+      localAnalysis.findings.slice(0,3).forEach(function(f){ ctxLines.push('- ' + f.title + ' (confiance: ' + f.confidence + '%, type: ' + f.type + ')'); });
+      ctxLines.push('Tu dois CONFIRMER ou INFIRMER ces signaux par ton analyse visuelle IA.');
+      ctxLines.push('');
+    }
+    ctxLines.push('═══ INSTRUCTIONS D\'ANALYSE ═══');
+    ctxLines.push('1. Examine l\'image avec attention. Identifie CHAQUE anomalie, défaut ou non-conformité visible.');
+    ctxLines.push('2. Pour chaque anomalie, fournis:');
+    ctxLines.push('   - type: electrique | mecanique | structure | securite | qualite | conformite');
+    ctxLines.push('   - title: titre court descriptif');
+    ctxLines.push('   - description: description technique détaillée (ce que tu vois exactement)');
+    ctxLines.push('   - gravite: CRITIQUE (intervention <4h) | MAJEURE (<48h) | MINEURE (<30j)');
+    ctxLines.push('   - risque: risque associé en cas de non-traitement');
+    ctxLines.push('   - probabilite: Élevée | Moyenne | Faible');
+    ctxLines.push('   - action: action corrective concrète et technique');
+    ctxLines.push('   - norme: référence normative (NF C 15-100, IEC 60364, ISO 10816, NF C 18-510, etc.)');
+    ctxLines.push('   - confidence: score de confiance 0-100');
+    ctxLines.push('   - cout_estime: estimation coût en MAD si applicable');
+    ctxLines.push('   - delai: délai estimé d\'intervention');
+    ctxLines.push('3. Évalue un SCORE DE CONFORMITÉ global (0-100):');
+    ctxLines.push('   - CONFORME (>80): aucun défaut critique');
+    ctxLines.push('   - ACCEPTABLE (60-80): défauts mineurs, surveillance');
+    ctxLines.push('   - NON_CONFORME (40-60): défauts significatifs, intervention planifiée');
+    ctxLines.push('   - DANGEREUX (<40): danger immédiat, arrêt requis');
+    ctxLines.push('4. Fournis une SYNTHÈSE technique en 3-5 lignes');
+    ctxLines.push('5. Donne des RECOMMANDATIONS prioritaires');
+    ctxLines.push('');
+    ctxLines.push('═══ FORMAT DE RÉPONSE ═══');
+    ctxLines.push('Réponds UNIQUEMENT avec un JSON valide (pas de texte avant ou après):');
+    ctxLines.push('{');
+    ctxLines.push('  "score": <0-100>,');
+    ctxLines.push('  "evaluation": "<CONFORME|ACCEPTABLE|NON_CONFORME|DANGEREUX>",');
+    ctxLines.push('  "anomalies": [');
+    ctxLines.push('    {');
+    ctxLines.push('      "type": "<type>", "title": "<titre>", "description": "<description>",');
+    ctxLines.push('      "gravite": "<gravite>", "risque": "<risque>", "probabilite": "<probabilite>",');
+    ctxLines.push('      "action": "<action>", "norme": "<norme>", "confidence": <0-100>,');
+    ctxLines.push('      "cout_estime": "<ex: 15 000 MAD>", "delai": "<ex: 4-8h>"');
+    ctxLines.push('    }');
+    ctxLines.push('  ],');
+    ctxLines.push('  "synthese": "<synthèse technique>",');
+    ctxLines.push('  "recommandations": ["<rec1>", "<rec2>"],');
+    ctxLines.push('  "description_image": "<description de ce que tu vois dans l\'image>"');
+    ctxLines.push('}');
+    return ctxLines.join('\n');
+  },
+
+  _parseAIResponse(text){
+    try {
+      var cleaned = text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
+      var jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      if(jsonMatch) cleaned = jsonMatch[0];
+      var data = JSON.parse(cleaned);
+      if(data.anomalies && Array.isArray(data.anomalies)){
+        data.anomalies = data.anomalies.map(function(a){
+          a.type = (a.type||'qualite').toLowerCase();
+          if(!['electrique','mecanique','structure','securite','qualite','conformite'].includes(a.type)) a.type = 'qualite';
+          a.gravite = (a.gravite||'MINEURE').toUpperCase();
+          if(!['CRITIQUE','MAJEURE','MINEURE'].includes(a.gravite)) a.gravite = 'MINEURE';
+          a.confidence = Math.min(100, Math.max(0, parseInt(a.confidence)||70));
+          a.probabilite = a.probabilite||'Moyenne';
+          a.norme = a.norme||'ISO 9001';
+          return a;
+        });
+        return data;
+      }
+    } catch(e){}
+    try {
+      var lines = text.split('\n');
+      var jsonLines = [];
+      var inJson = false;
+      for(var i=0;i<lines.length;i++){
+        var l = lines[i].trim();
+        if(l.indexOf('{')>=0) inJson = true;
+        if(inJson) jsonLines.push(l);
+        if(l.indexOf('}')>=0 && inJson) break;
+      }
+      if(jsonLines.length > 0){
+        var data2 = JSON.parse(jsonLines.join('\n'));
+        if(data2.anomalies) return data2;
+      }
+    } catch(e){}
+    return {score:50, evaluation:'ACCEPTABLE', anomalies:[], synthese:text.substring(0,500), description_image:'', recommandations:[]};
+  },
+
+  _mergeFindings(aiFindings, pixelFindings){
+    var merged = aiFindings.slice();
+    var aiTitles = aiFindings.map(function(f){return (f.title||'').toLowerCase();});
+    pixelFindings.forEach(function(pf){
+      var isConfirmed = aiTitles.some(function(t){ return t.indexOf(pf.title.toLowerCase().substring(0,10))>=0 || pf.title.toLowerCase().substring(0,10).indexOf(t)>=0; });
+      if(!isConfirmed && pf.confidence > 60){
+        pf.pixelOnly = true;
+        merged.push(pf);
+      }
+    });
+    merged.sort(function(a,b){return b.confidence - a.confidence;});
+    return merged;
+  },
+
+  _renderAIReport(analysis, context){
+    var h = '';
+    var evalColor = analysis.evaluationGlobale==='CONFORME'?'#10b981':analysis.evaluationGlobale==='ACCEPTABLE'?'#f59e0b':analysis.evaluationGlobale==='NON_CONFORME'?'#f97316':'#ef4444';
+    h+='<div style="background:var(--bg-panel);border:1px solid var(--border-line);border-radius:12px;padding:16px;margin-bottom:12px;">';
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">';
+    h+='<h4 style="margin:0;font-size:14px;">🧠 Rapport d\'Analyse IA — Vision Technique</h4>';
+    h+='<div style="display:flex;gap:6px;align-items:center;">';
+    h+='<span style="padding:4px 12px;border-radius:6px;font-weight:700;font-size:12px;background:'+evalColor+'20;color:'+evalColor+';">'+analysis.evaluationGlobale+'</span>';
+    h+='<span style="padding:4px 8px;border-radius:6px;font-size:10px;background:var(--bg-raised);color:var(--text-faint);">'+analysis.scoreConformite+'/100</span>';
+    h+='</div></div>';
+    h+='<div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;display:flex;flex-wrap:wrap;gap:12px;">';
+    h+='<span>📄 '+esc(analysis.originalName)+' ('+analysis.fileSize+')</span>';
+    h+='<span>🤖 '+esc(analysis.provider)+'</span>';
+    h+='<span>🕐 '+new Date().toLocaleString('fr-FR')+'</span>';
+    h+='</div>';
+    if(context && (context.lieu||context.type_equipement||context.notes)){
+      h+='<div style="background:var(--bg-raised);border-radius:8px;padding:10px;margin-bottom:12px;font-size:11px;border-left:3px solid var(--accent);">';
+      h+='<strong>Contexte :</strong> ';
+      if(context.lieu) h+=esc(context.lieu);
+      if(context.type_equipement) h+=' · '+esc(context.type_equipement);
+      if(context.notes) h+=' · '+esc(context.notes);
+      h+='</div>';
+    }
+    try {
+      var w = GEEM_Internet._cache['weather'];
+      if(w && w.current){
+        h+='<div style="background:var(--bg-raised);border-radius:8px;padding:10px;margin-bottom:12px;font-size:11px;border-left:3px solid #3b82f6;">';
+        h+='<strong>Conditions météo :</strong> '+w.current.temperature+'°C · Vent '+w.current.windSpeed+' km/h · '+(w.current.weatherDescription||'');
+        h+='</div>';
+      }
+    } catch(e){}
+    if(analysis.description_image){
+      h+='<div style="margin-bottom:12px;"><strong style="font-size:12px;">📷 Description de l\'image par l\'IA</strong>';
+      h+='<div style="font-size:11px;margin-top:4px;padding:10px;background:var(--bg-raised);border-radius:8px;color:var(--text-secondary);">'+esc(analysis.description_image)+'</div></div>';
+    }
+    var critCount=analysis.findings.filter(function(f){return f.gravite==='CRITIQUE';}).length;
+    var majCount=analysis.findings.filter(function(f){return f.gravite==='MAJEURE';}).length;
+    var minCount=analysis.findings.filter(function(f){return f.gravite==='MINEURE';}).length;
+    h+='<div style="margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">';
+    h+='<div style="background:rgba(239,68,68,.06);border-radius:8px;padding:10px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#ef4444;">'+critCount+'</div><div style="font-size:10px;color:var(--text-faint);">Critique(s)</div></div>';
+    h+='<div style="background:rgba(245,158,11,.06);border-radius:8px;padding:10px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#f59e0b;">'+majCount+'</div><div style="font-size:10px;color:var(--text-faint);">Majeure(s)</div></div>';
+    h+='<div style="background:rgba(59,130,246,.06);border-radius:8px;padding:10px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#3b82f6;">'+minCount+'</div><div style="font-size:10px;color:var(--text-faint);">Mineure(s)</div></div>';
+    h+='<div style="background:rgba(16,185,129,.06);border-radius:8px;padding:10px;text-align:center;"><div style="font-size:20px;font-weight:700;color:#10b981;">'+analysis.findings.length+'</div><div style="font-size:10px;color:var(--text-faint);">Total</div></div>';
+    h+='</div>';
+    h+='<div style="margin-bottom:12px;"><strong style="font-size:12px;">🔍 Anomalies détectées par IA ('+analysis.findings.length+')</strong></div>';
+    analysis.findings.forEach(function(f,i){
+      f.numero=i+1;
+      var sev = GEEM_Vision._severityLevels.find(function(s){return s.id===f.gravite;})||GEEM_Vision._severityLevels[2];
+      var typeInfo = GEEM_Vision._anomalyTypes.find(function(t){return t.id===f.type;})||GEEM_Vision._anomalyTypes[0];
+      var borderStyle = f.pixelOnly ? 'border-left:4px solid #6366f1;' : 'border-left:4px solid '+sev.color+';';
+      h+='<div style="border:1px solid var(--border-line);border-radius:10px;padding:12px;margin-bottom:8px;'+borderStyle+'">';
+      h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">';
+      h+='<span style="font-size:16px;">'+typeInfo.icon+'</span>';
+      h+='<strong style="font-size:13px;">#'+f.numero+' — '+esc(f.title)+'</strong>';
+      h+='<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;background:'+sev.color+'20;color:'+sev.color+';">'+f.gravite+'</span>';
+      if(f.pixelOnly) h+='<span style="padding:2px 6px;border-radius:4px;font-size:9px;background:#6366f120;color:#6366f1;">Pixel only</span>';
+      h+='<span style="margin-left:auto;font-size:10px;color:var(--text-faint);">'+f.confidence+'% confiance</span>';
+      h+='</div>';
+      h+='<div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">'+esc(f.description)+'</div>';
+      h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;margin-bottom:8px;">';
+      h+='<div><span style="color:var(--text-faint);">Risque :</span> '+esc(f.risque)+'</div>';
+      h+='<div><span style="color:var(--text-faint);">Probabilité :</span> <strong>'+esc(f.probabilite)+'</strong></div>';
+      h+='<div><span style="color:var(--text-faint);">Type :</span> '+typeInfo.label+'</div>';
+      h+='<div><span style="color:var(--text-faint);">Norme :</span> '+esc(f.norme)+'</div>';
+      if(f.cout_estime) h+='<div><span style="color:var(--text-faint);">Coût estimé :</span> <strong>'+esc(f.cout_estime)+'</strong></div>';
+      if(f.delai) h+='<div><span style="color:var(--text-faint);">Délai :</span> '+esc(f.delai)+'</div>';
+      h+='</div>';
+      h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;font-size:11px;">';
+      h+='<strong>🔧 Action corrective :</strong> '+esc(f.action)+'</div>';
+      h+='</div>';
+    });
+    if(analysis.synthese || analysis.synthse){
+      var synth = analysis.synthese || analysis.synthse;
+      h+='<div style="margin-top:12px;"><strong style="font-size:12px;">📝 Synthèse technique</strong>';
+      h+='<div style="font-size:12px;margin-top:6px;padding:10px;background:var(--bg-raised);border-radius:8px;border-left:3px solid var(--accent);">'+esc(synth)+'</div></div>';
+    }
+    if(analysis.recommandations && analysis.recommandations.length > 0){
+      h+='<div style="margin-top:12px;"><strong style="font-size:12px;">🎯 Recommandations prioritaires</strong>';
+      h+='<div style="font-size:12px;margin-top:6px;">';
+      analysis.recommandations.forEach(function(r,i){
+        h+='<div style="padding:8px;margin-bottom:4px;border-radius:6px;border-left:3px solid '+(i===0?'#ef4444':'#f59e0b')+';background:'+(i===0?'rgba(239,68,68,.06)':'rgba(245,158,11,.06)')+';font-size:12px;">';
+        h+='<strong>'+(i+1)+'.</strong> '+esc(r)+'</div>';
+      });
+      h+='</div></div>';
+    }
+    if(critCount > 0){
+      h+='<div style="padding:10px;background:rgba(239,68,68,.1);border-radius:8px;border-left:3px solid #ef4444;margin-top:12px;font-weight:700;font-size:12px;">';
+      h+='⚠️ URGENCE : '+critCount+' anomalie(s) CRITIQUE(S) — Intervention immédiate requise (< 4h)</div>';
+    }
+    if(analysis.pixelAnalysis && analysis.pixelAnalysis.findings && analysis.pixelAnalysis.findings.length > 0){
+      h+='<details style="margin-top:12px;"><summary style="font-size:11px;color:var(--text-faint);cursor:pointer;">📊 Détails analyse pixel locale ('+analysis.pixelAnalysis.findings.length+' signal(s))</summary>';
+      h+='<div style="margin-top:8px;padding:10px;background:var(--bg-raised);border-radius:8px;font-size:11px;">';
+      h+='<div>Luminosité: '+analysis.pixelAnalysis.brightness+'/255 · Contraste: '+analysis.pixelAnalysis.contrast+' · Couleur: '+analysis.pixelAnalysis.avgColor+'</div>';
+      analysis.pixelAnalysis.findings.forEach(function(f){
+        h+='<div style="padding:4px 0;border-bottom:1px solid var(--border-line);">• '+esc(f.title)+' ('+f.confidence+'%)</div>';
+      });
+      h+='</div></details>';
+    }
+    h+='<div style="margin-top:12px;padding:8px;background:var(--bg-raised);border-radius:6px;font-size:10px;color:var(--text-faint);">';
+    h+='⚠️ <strong>Avertissement :</strong> Analyse générée par IA. À confirmer par inspection sur site. En cas de doute, appliquer le principe de précaution et consigner l\'équipement.';
+    h+='</div></div>';
+    return h;
+  },
 };
 
 function renderVision(el){
-  const hist = GEEM_Vision._history;
+  var hist = GEEM_Vision._history;
+  var aiStatus = GEEM_Connect.hasAnyKey();
+  var aiLabel = aiStatus ? '🧠 IA Vision connectée' : '🔍 Mode hors ligne';
+  var aiColor = aiStatus ? '#10b981' : '#f59e0b';
   el.innerHTML =
     '<div style="padding:0 0 16px;">'+
-      '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.search+' Vision IA — Détection d\'Anomalies Techniques</h3>'+
-      '<div style="font-size:11px;color:var(--text-faint);margin-bottom:12px;padding:8px 12px;background:var(--bg-raised);border-radius:8px;border-left:3px solid var(--accent);">'+
-        '<strong>Expert IA :</strong> Ingénieur maintenance senior · 40 ans d\'expérience · Audit installations électriques · NF C 15-100 · IEC 60364 · UFC'+
+      '<h3 style="margin:0 0 12px;font-size:16px;">'+ICONS.search+' Vision IA — Détection d\'Anomalies Techniques</h3>'+
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">'+
+        '<div style="font-size:11px;padding:6px 12px;background:'+aiColor+'15;color:'+aiColor+';border-radius:6px;border:1px solid '+aiColor+'30;">'+aiLabel+'</div>'+
+        '<div style="font-size:11px;color:var(--text-faint);padding:6px 12px;background:var(--bg-raised);border-radius:6px;">Expert: Ingénieur maintenance senior · NF C 15-100 · IEC 60364 · ISO 10816</div>'+
+        (aiStatus?'<div style="font-size:10px;color:var(--text-faint);">Photos analysées: '+hist.length+'</div>':'')+
       '</div>'+
       '<div class="vision-grid">'+
         '<div class="vision-panel">'+
@@ -14358,14 +14613,15 @@ function renderVision(el){
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>'+
             '<div style="font-size:14px;font-weight:600;color:var(--text-primary);">Glissez une photo ici</div>'+
             '<div style="font-size:12px;color:var(--text-faint);margin-top:4px;">ou cliquez (JPG, PNG, WEBP — max 10 Mo)</div>'+
+            (aiStatus?'<div style="font-size:10px;color:#10b981;margin-top:4px;">✨ L\'IA analysera votre photo en profondeur</div>':'<div style="font-size:10px;color:#f59e0b;margin-top:4px;">⚡ Ajoutez une clé API dans Paramètres pour l\'analyse IA</div>')+
             '<input type="file" id="visionFile" accept="image/*" style="display:none;">'+
           '</div>'+
           '<div style="margin-top:12px;">'+
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11px;">'+
-              '<div><label style="color:var(--text-faint);">Lieu inspection</label><input type="text" id="visionLieu" placeholder="Ex: Poste ZS2" style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;"></div>'+
-              '<div><label style="color:var(--text-faint);">Type équipement</label><input type="text" id="visionEquip" placeholder="Ex: Transformateur" style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;"></div>'+
+              '<div><label style="color:var(--text-faint);">Lieu inspection</label><input type="text" id="visionLieu" placeholder="Ex: Poste ZS2, Zone B4" style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;"></div>'+
+              '<div><label style="color:var(--text-faint);">Type équipement</label><input type="text" id="visionEquip" placeholder="Ex: Transformateur, Turbine SG-12" style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;"></div>'+
             '</div>'+
-            '<div style="margin-top:8px;"><label style="color:var(--text-faint);font-size:11px;">Notes inspecteur</label><textarea id="visionNotes" rows="2" placeholder="Observations supplémentaires..." style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;resize:vertical;"></textarea></div>'+
+            '<div style="margin-top:8px;"><label style="color:var(--text-faint);font-size:11px;">Notes inspecteur</label><textarea id="visionNotes" rows="2" placeholder="Observations: tache suspecte, bruit anormal, odeur de brûlé..." style="width:100%;padding:5px 8px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;margin-top:2px;resize:vertical;"></textarea></div>'+
           '</div>'+
           '<div id="visionPreview" style="margin-top:12px;"></div>'+
           '<div id="visionResults"></div>'+
@@ -14390,9 +14646,24 @@ function renderVision(el){
                 '<span style="margin-left:auto;font-size:10px;color:var(--text-faint);">'+s.delay+'</span></div>';
             }).join('')+
           '</div>'+
+          (aiStatus?'<div class="vision-panel" style="margin-bottom:12px;border-left:3px solid #10b981;">'+
+            '<h3>🧠 Capacités IA</h3>'+
+            '<div style="font-size:11px;color:var(--text-secondary);line-height:1.6;">'+
+            '• Identification automatique des équipements<br>'+
+            '• Détection anomalies visuelles (corrosion, fissures, fuites)<br>'+
+            '• Classification par gravité et norme<br>'+
+            '• Estimation coût et délai d\'intervention<br>'+
+            '• Recommandations d\'action corrective<br>'+
+            '• Contexte météo intégré'+
+            '</div></div>':'<div class="vision-panel" style="margin-bottom:12px;border-left:3px solid #f59e0b;">'+
+            '<h3>⚡ Mode Hors Ligne</h3>'+
+            '<div style="font-size:11px;color:var(--text-secondary);line-height:1.6;">'+
+            'Analyse par pixel uniquement (couleur, luminosité).<br>'+
+            'Pour l\'analyse IA complète, configurez une clé API dans <strong>Paramètres</strong>.'+
+            '</div></div>')+
           (hist.length?'<div class="vision-panel"><h3>📷 Historique ('+hist.length+')</h3>'+
             '<div class="vision-history-grid">'+hist.slice(0,8).map(function(h,i){
-              return '<div class="vision-history-thumb'+(i===0?' active':'')+'" onclick="toast(\'Score: '+h.score+'/100 — '+h.eval+'\')"><img src="'+h.imageURL+'" alt="'+esc(h.filename)+'"></div>';
+              return '<div class="vision-history-thumb'+(i===0?' active':'')+'" onclick="toast(\''+esc(h.filename)+': Score '+h.score+'/100 — '+h.eval+'\')"><img src="'+h.imageURL+'" alt="'+esc(h.filename)+'"></div>';
             }).join('')+'</div></div>':'')+
         '</div>'+
       '</div>'+
@@ -14415,67 +14686,57 @@ function analyzeVisionFile(file){
   var lieu = (document.getElementById('visionLieu')||{}).value||'';
   var equip = (document.getElementById('visionEquip')||{}).value||'';
   var notes = (document.getElementById('visionNotes')||{}).value||'';
-  var context = {lieu:lieu, type_equipement:equip, notes:notes};
-  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse expert en cours…<br><span style="font-size:10px;">'+(GEEM_Connect.hasAnyKey()?'IA Vision connectée · Analyse profonde':'Analyse pixel · Détection basique')+'</span></div></div>';
+  var context = {lieu:lieu, type_equipement:equip, notes:notes, timestamp:new Date().toLocaleString('fr-FR')};
+  preview.innerHTML = '<div class="vision-loading"><div class="ai-typing"><span></span><span></span><span></span></div><div style="font-size:12px;color:var(--text-faint);margin-top:8px;">Analyse expert en cours…<br><span style="font-size:10px;">'+(GEEM_Connect.hasAnyKey()?'🧠 IA Vision connectée · Analyse technique profonde':'🔍 Analyse pixel locale · Détection basique')+'</span></div></div>';
   results.innerHTML = '';
 
   var reader = new FileReader();
   reader.onload = function(e){
     var dataUrl = e.target.result;
-    if(GEEM_Connect.hasAnyKey()){
-      var prompt = 'Tu es un ingénieur maintenance senior expert en inspection visuelle d\'installations électriques et éoliennes (parc Aftissat, Maroc). ' +
-        'Analyse cette image technique.\n\n' +
-        'CONTEXTE:\n- Lieu: ' + (lieu||'Non spécifié') + '\n- Équipement: ' + (equip||'Non spécifié') + '\n- Notes: ' + (notes||'Aucune') + '\n\n' +
-        'INSTRUCTIONS:\n1. Identifie CHAQUE anomalie/défaut visible dans l\'image\n2. Pour chaque anomalie, fournis: type (électrique/mécanique/structure/sécurité/qualité/conformité), titre, description, gravité (CRITIQUE/MAJEURE/MINEURE), risque, probabilité (Élevée/Moyenne/Faible), action corrective, norme de référence\n3. Donne un score de conformité global (0-100)\n4. Classe l\'évaluation: CONFORME (>80), ACCEPTABLE (60-80), NON_CONFORME (40-60), DANGEREUX (<40)\n5. Formate ta réponse en JSON:\n{\n  "score": <0-100>,\n  "evaluation": "<CONFORME|ACCEPTABLE|NON_CONFORME|DANGEREUX>",\n  "anomalies": [\n    {\n      "type": "<electrique|mecanique|structure|securite|qualite|conformite>",\n      "title": "<titre court>",\n      "description": "<description technique>",\n      "gravite": "<CRITIQUE|MAJEURE|MINEURE>",\n      "risque": "<risque associé>",\n      "probabilite": "<Élevée|Moyenne|Faible>",\n      "action": "<action corrective>",\n      "norme": "<norme référence>",\n      "confidence": <0-100>\n    }\n  ],\n  "synthse": "<synthèse technique en 2-3 lignes>"\n}';
-      GEEM_Vision._analyzeImage(file, function(localAnalysis){
-        GEEM_Connect.vision(dataUrl, prompt, {maxTokens: 2048}).then(function(aiResult){
+    GEEM_Vision._analyzeImage(file, function(localAnalysis){
+      if(GEEM_Connect.hasAnyKey()){
+        var prompt = GEEM_Vision._buildAIPrompt(context, localAnalysis);
+        GEEM_Connect.vision(dataUrl, prompt, {maxTokens:3000}).then(function(aiResult){
           if(aiResult && aiResult.text){
-            try {
-              var jsonStr = aiResult.text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
-              var aiData = JSON.parse(jsonStr);
-              var aiFindings = (aiData.anomalies||[]).map(function(a){
+            var aiData = GEEM_Vision._parseAIResponse(aiResult.text);
+            if(aiData && aiData.anomalies && aiData.anomalies.length > 0){
+              var aiFindings = aiData.anomalies.map(function(a){
                 return GEEM_Vision._makeFinding(a.type||'qualite', a.title||'Anomalie', a.description||'', a.gravite||'MINEURE', a.risque||'À évaluer', a.probabilite||'Moyenne', a.action||'Inspection recommandée', a.norme||'ISO 9001', a.confidence||70);
               });
-              if(aiFindings.length === 0) aiFindings = localAnalysis.findings;
+              var mergedFindings = GEEM_Vision._mergeFindings(aiFindings, localAnalysis.findings);
               var analysis = {
                 scoreConformite: aiData.score || localAnalysis.scoreConformite,
                 evaluationGlobale: aiData.evaluation || localAnalysis.evaluationGlobale,
-                findings: aiFindings,
-                synthse: aiData.synthse || '',
+                findings: mergedFindings,
+                synthese: aiData.synthese || aiData.synthse || '',
                 imageURL: dataUrl,
                 originalName: file.name,
                 fileSize: (file.size/1024).toFixed(1)+' Ko',
                 mimeType: file.type,
-                provider: 'IA Vision (' + aiResult.provider + ')',
-                pixelAnalysis: localAnalysis
+                provider: 'IA Vision (' + aiResult.provider + ' · ' + aiResult.model + ')',
+                pixelAnalysis: localAnalysis,
+                aiRaw: aiResult.text,
+                mode: 'ai'
               };
               GEEM_Vision._lastAnalysis = analysis;
               GEEM_Vision._addToHistory(analysis);
               preview.innerHTML = '<img src="'+analysis.imageURL+'" style="width:100%;border-radius:8px;border:1px solid var(--border-line);">';
-              results.innerHTML = '<div style="font-size:10px;color:var(--accent);margin-bottom:8px;">🤖 ' + analysis.provider + '</div>' + GEEM_Vision._renderExpertReport(analysis, context);
+              results.innerHTML = GEEM_Vision._renderAIReport(analysis, context);
               logActivity('Vision IA', 'Analyse IA Vision', file.name, analysis.findings.length+' anomalie(s) — '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
               toast(analysis.evaluationGlobale==='CONFORME'?'✅ Conforme ('+analysis.scoreConformite+'/100)':analysis.evaluationGlobale==='ACCEPTABLE'?'⚠️ Acceptable ('+analysis.scoreConformite+'/100)':'🚨 '+analysis.evaluationGlobale+' ('+analysis.scoreConformite+'/100)');
-              results.querySelectorAll('.vf-action[data-action]').forEach(function(el){
-                el.addEventListener('click', function(){toast(el.getAttribute('data-action'));});
-              });
-            } catch(parseErr) {
-              console.warn('[Vision] AI parse error, fallback pixel:', parseErr);
-              GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+              GEEM_Vision._wireActions(results);
+              return;
             }
-          } else {
-            GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
           }
-        }).catch(function(){
+          GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
+        }).catch(function(err){
+          console.warn('[Vision] AI error:', err);
           GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results);
         });
-      });
-    } else {
-      setTimeout(function(){
-        GEEM_Vision._analyzeImage(file, function(analysis){
-          GEEM_Vision._showLocalAnalysis(analysis, dataUrl, file, context, preview, results);
-        });
-      }, 300);
-    }
+      } else {
+        setTimeout(function(){ GEEM_Vision._showLocalAnalysis(localAnalysis, dataUrl, file, context, preview, results); }, 200);
+      }
+    });
   };
   reader.readAsDataURL(file);
 }
