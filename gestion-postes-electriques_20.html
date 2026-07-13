@@ -18647,15 +18647,7 @@ const GEEM_SelfEvolve = {
   _approveSuggestion(idx){
     var s = (this._lastSuggestions||[])[idx];
     if(!s) return;
-    this.addProposal({
-      title: s.title,
-      description: s.description,
-      type: s.type || 'improvement',
-      targetModule: s.targetModule || 'general',
-      risk: s.risk || 'low',
-      code: s.code || '',
-      aiConfidence: s.confidence || 80
-    });
+    this.createProposal(s.title, s.description, s.code||'', s.type||'improvement', s.targetModule||'general');
     toast('✅ Proposition créée et en attente d\'approbation');
     this.renderDashboard();
   },
@@ -18671,16 +18663,7 @@ const GEEM_SelfEvolve = {
   _applySuggestion(idx){
     var s = (this._lastSuggestions||[])[idx];
     if(!s) return;
-    // Create proposal and immediately approve+apply
-    var p = this.addProposal({
-      title: s.title,
-      description: s.description,
-      type: s.type || 'improvement',
-      targetModule: s.targetModule || 'general',
-      risk: s.risk || 'low',
-      code: s.code || '',
-      aiConfidence: s.confidence || 80
-    });
+    var p = this.createProposal(s.title, s.description, s.code||'', s.type||'improvement', s.targetModule||'general');
     if(p){
       this.approveProposal(p.id);
       this.applyProposal(p.id);
