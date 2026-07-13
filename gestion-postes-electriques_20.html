@@ -24,6 +24,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <style>
@@ -2425,6 +2426,63 @@ const GEEM_WebSearch = {
   _docIndexTS:0,
   _docIndexTTL:300000, // 5 min
 
+  _extractOfficeText(dataURL, fileName){
+    try{
+      if(typeof pako==='undefined') return'';
+      var base64=dataURL.split(',')[1]||'';
+      var raw=atob(base64);
+      var arr=new Uint8Array(raw.length);
+      for(var k=0;k<raw.length;k++) arr[k]=raw.charCodeAt(k);
+      var zip=pako.inflateRaw(arr);
+      var entries=[];
+      var pos=0;
+      while(pos<zip.length-4){
+        if(zip[pos]!==0x50||zip[pos+1]!==0x4B) break;
+        var method=zip[pos+10];
+        var compSize=(zip[pos+18]|(zip[pos+19]<<8)|(zip[pos+20]<<16)|(zip[pos+21]<<24))>>>0;
+        var uncompSize=(zip[pos+22]|(zip[pos+23]<<8)|(zip[pos+24]<<16)|(zip[pos+25]<<24))>>>0;
+        var nameLen=(zip[pos+26]|(zip[pos+27]<<8))>>>0;
+        var extraLen=(zip[pos+28]|(zip[pos+29]<<8))>>>0;
+        var name=String.fromCharCode.apply(null,zip.subarray(pos+30,pos+30+nameLen));
+        var dataStart=pos+30+nameLen+extraLen;
+        var fileData=zip.subarray(dataStart,dataStart+compSize);
+        var decomp=(method===8&&compSize!==uncompSize)?pako.inflateRaw(fileData):fileData;
+        entries.push({name:name,data:decomp});
+        pos=dataStart+compSize;
+        if(pos>=zip.length-4) break;
+      }
+      var lower=(fileName||'').toLowerCase();
+      var text='';
+      if(lower.indexOf('.docx')>=0){
+        var docEntry=entries.find(function(e){return e.name==='word/document.xml';});
+        if(docEntry){
+          var s=new TextDecoder().decode(docEntry.data);
+          var t=s.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+          text=t.substring(0,1000);
+        }
+      }else if(lower.indexOf('.xlsx')>=0){
+        var siEntry=entries.find(function(e){return e.name==='xl/sharedStrings.xml';});
+        if(siEntry){
+          var s2=new TextDecoder().decode(siEntry.data);
+          var parts=[];
+          s2.replace(/<t[^>]*>([^<]*)<\/t>/g,function(m,c){parts.push(c);});
+          text=parts.join(' ').substring(0,1000);
+        }
+      }else if(lower.indexOf('.pptx')>=0){
+        var slideEntries=entries.filter(function(e){return e.name.match(/^ppt\/slides\/slide\d+\.xml$/);});
+        var allText=[];
+        slideEntries.slice(0,10).forEach(function(e){
+          var s3=new TextDecoder().decode(e.data);
+          var slideText=[];
+          s3.replace(/<a:t[^>]*>([^<]*)<\/a:t>/g,function(m,c){slideText.push(c);});
+          if(slideText.length) allText.push(slideText.join(' '));
+        });
+        text=allText.join('\n').substring(0,1000);
+      }
+      return text;
+    }catch(e){return'';}
+  },
+
   async buildDocumentIndex(){
     var now=Date.now();
     if(this._docIndex&&now-this._docIndexTS<this._docIndexTTL) return this._docIndex;
@@ -2435,6 +2493,7 @@ const GEEM_WebSearch = {
     var index=[];
     for(var i=0;i<docs.length;i++){
       var doc=docs[i];
+      var ext=((doc.name||'').split('.').pop()||'').toLowerCase();
       var entry={
         id:doc.id,
         name:doc.name||'Sans nom',
@@ -2443,11 +2502,15 @@ const GEEM_WebSearch = {
         dossier:dossierMap[doc.dossierId]||'Sans dossier',
         uploadedAt:doc.uploadedAt||'',
         textPreview:'',
-        isPDF:(doc.type||'').indexOf('pdf')>=0,
+        isPDF:(doc.type||'').indexOf('pdf')>=0||(ext==='pdf'),
+        isWord:ext==='docx',
+        isExcel:ext==='xlsx',
+        isPPT:ext==='pptx',
         isImage:(doc.type||'').indexOf('image')>=0,
-        isText:(doc.type||'').indexOf('text')>=0
+        isText:(doc.type||'').indexOf('text')>=0||(ext==='txt'||ext==='csv'),
+        extension:ext
       };
-      // Extract text from text files
+      // Text files
       if(entry.isText && doc.dataURL){
         try{
           var base64=doc.dataURL.split(',')[1]||'';
@@ -2455,7 +2518,7 @@ const GEEM_WebSearch = {
           entry.textPreview=text.substring(0,500);
         }catch(e){}
       }
-      // Extract text from PDFs using PDF.js if available
+      // PDFs via PDF.js
       if(entry.isPDF && doc.dataURL && typeof pdfjsLib!=='undefined'){
         try{
           var base64pdf=doc.dataURL.split(',')[1]||'';
@@ -2472,6 +2535,12 @@ const GEEM_WebSearch = {
           }
           entry.textPreview=fullText.substring(0,800);
           entry.pdfPages=pdfDoc.numPages;
+        }catch(e){}
+      }
+      // Word (.docx) / Excel (.xlsx) / PowerPoint (.pptx)
+      if((entry.isWord||entry.isExcel||entry.isPPT) && doc.dataURL){
+        try{
+          entry.textPreview=this._extractOfficeText(doc.dataURL,doc.name);
         }catch(e){}
       }
       index.push(entry);
@@ -16574,12 +16643,25 @@ const GEEM_SelfEvolve = {
     // Document Index Status
     var docCount = (DB.documents||[]).length;
     var dossCount = (DB.dossiers||[]).length;
+    var docs = DB.documents||[];
+    var pdfCount = docs.filter(function(d){var ext=((d.name||'').split('.').pop()||'').toLowerCase();return ext==='pdf';}).length;
+    var wordCount = docs.filter(function(d){var ext=((d.name||'').split('.').pop()||'').toLowerCase();return ext==='docx';}).length;
+    var excelCount = docs.filter(function(d){var ext=((d.name||'').split('.').pop()||'').toLowerCase();return ext==='xlsx';}).length;
+    var pptCount = docs.filter(function(d){var ext=((d.name||'').split('.').pop()||'').toLowerCase();return ext==='pptx';}).length;
+    var otherCount = docCount-pdfCount-wordCount-excelCount-pptCount;
     h.push('<div style="margin-top:14px;padding:10px;background:var(--bg-raised);border-radius:8px;">');
     h.push('<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span style="font-size:14px;">📂</span><strong style="font-size:12px;">Documents Indexés</strong></div>');
-    h.push('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;">');
-    h.push('<div><span style="color:var(--text-faint);">Documents :</span> <strong>'+docCount+'</strong></div>');
+    h.push('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;">');
+    h.push('<div><span style="color:var(--text-faint);">Total :</span> <strong>'+docCount+'</strong></div>');
     h.push('<div><span style="color:var(--text-faint);">Dossiers :</span> <strong>'+dossCount+'</strong></div>');
     h.push('<div><span style="color:var(--text-faint);">Index IA :</span> <strong style="color:var(--accent-teal);">Actif</strong></div>');
+    h.push('</div>');
+    h.push('<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">');
+    if(pdfCount) h.push('<span style="padding:2px 6px;background:rgba(239,68,68,.1);color:#ef4444;border-radius:4px;font-size:10px;">PDF: '+pdfCount+'</span>');
+    if(wordCount) h.push('<span style="padding:2px 6px;background:rgba(59,130,246,.1);color:#3b82f6;border-radius:4px;font-size:10px;">Word: '+wordCount+'</span>');
+    if(excelCount) h.push('<span style="padding:2px 6px;background:rgba(16,185,129,.1);color:#10b981;border-radius:4px;font-size:10px;">Excel: '+excelCount+'</span>');
+    if(pptCount) h.push('<span style="padding:2px 6px;background:rgba(245,158,11,.1);color:#f59e0b;border-radius:4px;font-size:10px;">PPT: '+pptCount+'</span>');
+    if(otherCount) h.push('<span style="padding:2px 6px;background:var(--bg-panel);color:var(--text-faint);border-radius:4px;font-size:10px;">Autres: '+otherCount+'</span>');
     h.push('</div></div>');
 
     // Multi-Source Search Status
