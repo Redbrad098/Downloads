@@ -18624,12 +18624,69 @@ const GEEM_SelfEvolve = {
       return;
     }
     let h = '<div style="margin-top:8px;">';
-    suggestions.forEach(s=>{
-      h += '<div style="padding:8px;border:1px solid var(--border-line);border-radius:6px;margin-bottom:6px;font-size:11px;">';
-      h += '<strong>'+esc(s.title)+'</strong><br><span style="color:var(--text-muted);">'+esc(s.description)+'</span></div>';
+    suggestions.forEach(function(s,i){
+      var riskColor = s.risk==='low'?'#10b981':s.risk==='medium'?'#f59e0b':'#ef4444';
+      var typeIcon = s.type==='bugfix'?'🐛':s.type==='newFeature'?'✨':s.type==='optimization'?'⚡':'🔧';
+      h += '<div style="padding:10px;border:1px solid var(--border-line);border-radius:8px;margin-bottom:8px;background:var(--bg-raised);">';
+      h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">';
+      h += '<div style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;">'+typeIcon+'</span><strong style="font-size:12px;">'+esc(s.title)+'</strong></div>';
+      h += '<span style="padding:2px 6px;border-radius:4px;font-size:9px;background:'+riskColor+'20;color:'+riskColor+';">'+s.risk+'</span>';
+      h += '</div>';
+      h += '<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">'+esc(s.description).substring(0,200)+(s.description.length>200?'...':'')+'</div>';
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;">';
+      h += '<button class="btn btn-sm" onclick="GEEM_SelfEvolve._approveSuggestion('+i+')" style="font-size:10px;background:rgba(16,185,129,.1);color:#10b981;border:1px solid rgba(16,185,129,.3);">✅ Approuver</button>';
+      h += '<button class="btn btn-sm" onclick="GEEM_SelfEvolve._rejectSuggestion('+i+')" style="font-size:10px;background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.3);">❌ Rejeter</button>';
+      h += '<button class="btn btn-sm" onclick="GEEM_SelfEvolve._applySuggestion('+i+')" style="font-size:10px;background:rgba(59,130,246,.1);color:#3b82f6;border:1px solid rgba(59,130,246,.3);">🚀 Appliquer</button>';
+      h += '</div></div>';
     });
     h += '</div>';
     el.innerHTML = h;
+    this._lastSuggestions = suggestions;
+  },
+
+  _approveSuggestion(idx){
+    var s = (this._lastSuggestions||[])[idx];
+    if(!s) return;
+    this.addProposal({
+      title: s.title,
+      description: s.description,
+      type: s.type || 'improvement',
+      targetModule: s.targetModule || 'general',
+      risk: s.risk || 'low',
+      code: s.code || '',
+      aiConfidence: s.confidence || 80
+    });
+    toast('✅ Proposition créée et en attente d\'approbation');
+    this.renderDashboard();
+  },
+
+  _rejectSuggestion(idx){
+    var s = (this._lastSuggestions||[])[idx];
+    if(!s) return;
+    toast('❌ Suggestion rejetée');
+    if(this._lastSuggestions) this._lastSuggestions.splice(idx, 1);
+    this.renderDashboard();
+  },
+
+  _applySuggestion(idx){
+    var s = (this._lastSuggestions||[])[idx];
+    if(!s) return;
+    // Create proposal and immediately approve+apply
+    var p = this.addProposal({
+      title: s.title,
+      description: s.description,
+      type: s.type || 'improvement',
+      targetModule: s.targetModule || 'general',
+      risk: s.risk || 'low',
+      code: s.code || '',
+      aiConfidence: s.confidence || 80
+    });
+    if(p){
+      this.approveProposal(p.id);
+      this.applyProposal(p.id);
+      toast('🚀 Suggestion appliquée !');
+      this.renderDashboard();
+    }
   },
 
   async _showUnifiedSearch(){
