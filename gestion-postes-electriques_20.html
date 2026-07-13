@@ -3392,8 +3392,50 @@ const GEEM_AI = {
       h+='</div>';
     }
     if(!rca&&!wo) h='<div style="padding:12px;color:var(--text-faint);font-size:12px;">⚠️ Analyse IA non disponible</div>';
+    if(wo){
+      h+='<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-line);display:flex;gap:8px;">';
+      h+='<button class="btn btn-sm btn-primary" data-ai-action="create-intervention" style="background:linear-gradient(135deg,#10b981,#059669);border:none;">✅ Créer cette intervention</button>';
+      h+='</div>';
+    }
     resultEl.innerHTML=h;
+    if(wo){
+      resultEl.querySelector('[data-ai-action="create-intervention"]').onclick=function(){
+        var parentModal=resultEl.closest('.modal-backdrop');
+        if(parentModal) parentModal.remove();
+        openForm('interventions',{type:wo.type||'Corrective',titre:wo.titre||'',description:wo.description||'',poste:anomaly.poste||'',statut:'Planifiée',priorite:wo.priorite||'3',datePrevue:wo.date_echeance||todayISO()});
+      };
+    }
     logActivity('Vision IA','RCA+OT IA',anomaly.titre||anomaly.title||'Anomalie','RCA: '+(rca?'OK':'N/A')+' | OT: '+(wo?'OK':'N/A'));
+  },
+
+  async aiBatchAnomalies(){
+    var open=(DB.anomalies||[]).filter(function(a){return a.statut!=='Clôturée'&&a.statut!=='Annulée';});
+    if(open.length===0) return null;
+    var summary=open.map(function(a,i){return (i+1)+'. ['+(a.gravite||'?')+'/'+(a.prioriteTraitement||'?')+'] '+(a.anomalie||a.titre||a.description||'')+' — '+(a.poste||'N/A')+' ('+((a.statut||'').substring(0,12))+')';}).join('\n');
+    var prompt='ANALYSE BATCH ANOMALIES — Parc Aftissat\n\nANOMALIES OUVERTES ('+open.length+'):\n'+summary+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nAnalyse et fournis en JSON:\n{"resume":"<synthèse globale>","score_risque":<0-100>,"repartition":{"critiques":<N>,"majeures":<N>,"mineures":<N>},"correlations":["<corrélation entre anomalies>"],"actions_immediates":["<action prioritaire>"],"pattern":"<pattern détecté>","delai_total":"<ex: 2-3 semaines>","cout_total":"<ex: 150 000 MAD>"}';
+    var r=await this._callLLM(prompt,{system:'Directeur maintenance parc éolien. Analyse batch pour priorisation des interventions.',maxTokens:1500});
+    return this._parseAIJSON(r);
+  },
+
+  async aiSuggestIntervention(anomaly){
+    var prompt='SUGGESTION INTERVENTION\n\nANOMALIE:\n- Titre: '+(anomaly.anomalie||anomaly.titre||'N/A')+'\n- Description: '+(anomaly.description||'')+'\n- Lieu: '+(anomaly.poste||'N/A')+'\n- Gravité: '+(anomaly.gravite||'N/A')+'\n- Statut: '+(anomaly.statut||'N/A')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nSuggère en JSON:\n{"type":"<Corrective|Préventive|Amélioration>","titre":"<titre intervention>","description":"<description>","duree":"<ex: 4h>","date_echeance":"<date>","responsable":"<nom>","priorite":"<1|2|3|4>","pieces":[{"reference":"<ref>","description":"<desc>","quantite":<N>}],"consignes_securite":["<consigne>"]}';
+    var r=await this._callLLM(prompt,{system:'Chef de maintenance. Suggestions concrètes, chiffrées.',maxTokens:1200});
+    return this._parseAIJSON(r);
+  },
+
+  async aiPredictiveMaintenance(){
+    var kpis=this.computeKPIs();
+    var anomalies=DB.anomalies||[];
+    var interventions=DB.interventions||[];
+    var alarms=DB.alarms||[];
+    var recentAnomalies=anomalies.filter(function(a){return a.date&&new Date(a.date)>new Date(Date.now()-90*86400000);}).length;
+    var recentInterventions=interventions.filter(function(i){return i.date&&new Date(i.date)>new Date(Date.now()-90*86400000);}).length;
+    var openAlarms=alarms.filter(function(a){return !a.acknowledged;}).length;
+    var context=this._buildParkContext()+'\n\nHISTORIQUE 90J: '+recentAnomalies+' anomalies, '+recentInterventions+' interventions, '+openAlarms+' alarmes actives';
+    context+='\nKPIs: MTBF='+kpis.mtbf.value+'j, MTTR='+kpis.mttr.value+'h, Disponibilité='+kpis.disponibilite.value+'%';
+    var prompt='PRÉDICTION MAINTENANCE — Parc Aftissat\n\n'+context+'\n\nPrédit les pannes et maintenance nécessaires:\n{"predictions":[{"equipement":"<nom>","type_panne":"<description>","probabilite":<0-100>,"delai":"<ex: 2-4 semaines>","consequence":"<conséquence>","action_preventive":"<action>","cout":<MAD>","pieces":[{"reference":"<ref>","description":"<desc>"}]}],"maintenance_planifiee":[{"periode":"<mois>","travaux":["<travail>"],"duree":"<durée>","cout":<MAD>}],"resume":"<texte>","budget_total":<MAD>,"priorite":"<haute|moyenne|basse>"}';
+    var r=await this._callLLM(prompt,{system:'Ingénieur maintenance prédictive éoliennes + postes 225kV. Analyse données historiques, tendances, fréquences.',maxTokens:2500});
+    return this._parseAIJSON(r);
   }
 };
 
@@ -5748,6 +5790,13 @@ function renderDashboard(el){
       </div>
       ${articlesAlerte>0?`<div style="margin-top:12px;"><div style="font-size:12px;font-weight:600;color:var(--accent-red);margin-bottom:6px;">Articles nécessitant réapprovisionnement :</div>${DB.articles.filter(a=>Number(a.quantite)<=Number(a.seuilAlerte||0)).slice(0,5).map(a=>`<div style="font-size:12.5px;padding:3px 0;border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;"><span>${esc(a.reference)} — ${esc(a.designation)}</span><span class="badge badge-red">${a.quantite} ${esc(a.unite||'')}</span></div>`).join('')}</div>`:''}
     </div>
+    ${GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #ec4899;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🔮 Maintenance Prédictive IA</h3>
+        <button class="btn btn-sm" id="dashPredictiveBtn" style="background:linear-gradient(135deg,#ec4899,#f43f5e);color:white;border:none;">🔮 Prédire les pannes</button>
+      </div>
+      <div id="dashPredictiveResult" style="font-size:12px;color:var(--text-faint);">Analyse prédictive basée sur l'historique des anomalies, interventions et alarmes du parc.</div>
+    </div>` : ''}
     `;
     document.getElementById('dashStockPdf').onclick = ()=>exportStockReportPdf(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
     document.getElementById('dashStockWord').onclick = ()=>exportStockReportWord(stockParCat, entreesParCat, sortiesParCat, valeurTotaleStock);
@@ -5785,6 +5834,34 @@ function renderDashboard(el){
       el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Diagnostic du parc en cours…';
       const data=await GEEM_AI.aiDiagnose('Parc éolien Aftissat — diagnostic global demandé depuis le tableau de bord');
       el.innerHTML=data?GEEM_AI._renderAIResult('🩺 Diagnostic IA Parc Aftissat',data,[{label:'Sévérité',value:data.severite},{label:'Confiance',value:data.confidence+'%'},{label:'Délai',value:data.delai},{label:'Coût',value:data.cout}],data.risque):'<span style="color:var(--accent-red);">⚠️ Erreur IA — vérifiez votre clé API</span>';
+    };
+    const dashPredictive=document.getElementById('dashPredictiveBtn');
+    if(dashPredictive) dashPredictive.onclick=async()=>{
+      const el=document.getElementById('dashPredictiveResult');if(!el)return;
+      el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse prédictive en cours…';
+      const data=await GEEM_AI.aiPredictiveMaintenance();
+      if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse prédictive indisponible</span>';return;}
+      let h='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #ec4899;font-size:12px;margin-bottom:8px;">'+esc(data.resume||'')+'</div>';
+      if(data.predictions&&data.predictions.length>0){
+        h+='<div style="font-size:12px;font-weight:700;margin-bottom:6px;">⚠️ Prédictions de pannes</div>';
+        data.predictions.forEach(function(p,i){
+          var probColor=p.probabilite>70?'var(--accent-red)':p.probabilite>40?'var(--accent-amber)':'var(--brand-green)';
+          h+='<div style="padding:8px;margin-bottom:6px;border-radius:6px;border:1px solid var(--border-line);background:var(--bg-raised);font-size:11px;">';
+          h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong>'+esc(p.equipement||'')+'</strong><span style="font-size:10px;color:'+probColor+';font-weight:700;">'+(p.probabilite||0)+'% risque</span></div>';
+          h+='<div style="color:var(--text-secondary);">'+esc(p.type_panne||'')+'</div>';
+          h+='<div style="color:var(--text-faint);margin-top:2px;">Délai: '+esc(p.delai||'')+' · Coût: '+(p.cout?p.cout.toLocaleString('fr-FR')+' DH':'N/A')+'</div>';
+          if(p.action_preventive) h+='<div style="margin-top:4px;color:var(--brand-green);font-style:italic;">→ '+esc(p.action_preventive)+'</div>';
+          h+='</div>';
+        });
+      }
+      if(data.maintenance_planifiee&&data.maintenance_planifiee.length>0){
+        h+='<div style="font-size:12px;font-weight:700;margin:8px 0 6px;">📅 Plan de maintenance</div>';
+        data.maintenance_planifiee.forEach(function(m){
+          h+='<div style="padding:6px 8px;margin-bottom:4px;border-radius:4px;background:rgba(236,72,153,.04);font-size:11px;"><strong>'+esc(m.periode||'')+'</strong>: '+m.travaux.map(function(t){return esc(t);}).join(', ')+' · '+esc(m.duree||'')+' · '+(m.cout?m.cout.toLocaleString('fr-FR')+' DH':'')+'</div>';
+        });
+      }
+      if(data.budget_total) h+='<div style="margin-top:8px;padding:6px 10px;background:rgba(236,72,153,.08);border-radius:6px;font-size:12px;font-weight:600;">💰 Budget prévisionnel: '+data.budget_total.toLocaleString('fr-FR')+' DH</div>';
+      el.innerHTML=h;
     };
     // AI Insights — maintenant que le DOM est peuplé
     setTimeout(runAIInsights, 100);
@@ -6087,6 +6164,13 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
     </div>
     ${tagCount(moduleKey)>0 ? `<div class="tag-bar">${ICONS.trash} <span class="tag-count">${tagCount(moduleKey)}</span> élément(s) taggé(s)</div>` : ''}
     ${moduleKey==='anomalies' ? renderAnomaliesPostePanel() : ''}
+    ${moduleKey==='anomalies' && GEEM_Connect.hasAnyKey() ? `<div class="panel" style="border-left:3px solid #6366f1;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;font-size:13px;">🧠 Analyse IA des anomalies ouvertes</h3>
+        <button class="btn btn-sm" id="aiBatchAnomaliesBtn" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);color:white;border:none;">⚡ Analyser (${(DB.anomalies||[]).filter(a=>a.statut!=='Clôturée'&&a.statut!=='Annulée').length} ouvertes)</button>
+      </div>
+      <div id="aiBatchResult" style="font-size:12px;color:var(--text-faint);">Cliquez pour lancer l'analyse IA de toutes les anomalies ouvertes.</div>
+    </div>` : ''}
     ${moduleKey==='dangers' ? renderDangerMatrix() : ''}
     ${moduleKey==='visites' ? renderVisitesConformityPanel() : ''}
     <div class="table-wrap${tagIsMode(moduleKey)?' tag-mode':''}">
@@ -6140,6 +6224,25 @@ function renderModuleList(el, moduleKey, searchOverride, pageNum){
   };
   document.getElementById('expWord').onclick = ()=>exportListWord(moduleKey, rows);
   document.getElementById('expPdf').onclick = ()=>exportListPdf(moduleKey, rows);
+  const aiBatchBtn=document.getElementById('aiBatchAnomaliesBtn');
+  if(aiBatchBtn) aiBatchBtn.onclick=async()=>{
+    const el=document.getElementById('aiBatchResult');if(!el)return;
+    el.innerHTML='<div class="ai-typing"><span></span><span></span><span></span></div> Analyse IA en cours…';
+    const data=await GEEM_AI.aiBatchAnomalies();
+    if(!data){el.innerHTML='<span style="color:var(--accent-red);">⚠️ Analyse IA indisponible</span>';return;}
+    const riskColor=data.score_risque>70?'var(--accent-red)':data.score_risque>40?'var(--accent-amber)':'var(--brand-green)';
+    let h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:20px;font-weight:700;color:'+riskColor+';">'+(data.score_risque||0)+'/100</div><div style="font-size:9px;color:var(--text-faint);">Score risque</div></div>';
+    if(data.repartition){h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:12px;color:var(--accent-red);font-weight:700;">'+(data.repartition.critiques||0)+'</div><div style="font-size:9px;color:var(--text-faint);">Critiques</div></div>';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:12px;color:var(--accent-amber);font-weight:700;">'+(data.repartition.majeures||0)+'</div><div style="font-size:9px;color:var(--text-faint);">Majeures</div></div>';
+    h+='<div style="text-align:center;padding:8px 14px;background:var(--bg-raised);border-radius:6px;"><div style="font-size:12px;color:var(--brand-green);font-weight:700;">'+(data.repartition.mineures||0)+'</div><div style="font-size:9px;color:var(--text-faint);">Mineures</div></div>';}
+    h+='</div>';
+    if(data.resume) h+='<div style="padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #6366f1;font-size:12px;margin-bottom:6px;">'+esc(data.resume)+'</div>';
+    if(data.correlations&&data.correlations.length>0) h+='<div style="font-size:11px;margin-bottom:4px;"><strong>Corrélations:</strong> '+data.correlations.map(function(c){return esc(c);}).join(' · ')+'</div>';
+    if(data.actions_immediates&&data.actions_immediates.length>0) h+='<div style="font-size:11px;"><strong>Actions immédiates:</strong><br>'+data.actions_immediates.map(function(a){return '• '+esc(a);}).join('<br>')+'</div>';
+    if(data.pattern) h+='<div style="font-size:10px;color:var(--text-faint);margin-top:4px;">Pattern: '+esc(data.pattern)+'</div>';
+    el.innerHTML=h;
+  };
   el.querySelectorAll('thead th[data-sort-key]').forEach(th=>{
     th.onclick = ()=>{
       const key = th.dataset.sortKey;
