@@ -2258,37 +2258,61 @@ const GEEM_WebSearch = {
   _cacheTTL: 600000,
   _manufacturerKB: {
     'siemens gamesa': {
-      models: ['SWT-3.6-130','SWT-3.6-107','SG 3.4-132','SG 5.0-145','SG 8.0-167'],
+      models: ['SWT-3.6-130','SWT-3.6-107','SWT-3.0-101','SWT-2.3-93','SG 3.4-132','SG 5.0-145','SG 8.0-167','SG 14-222 DD'],
       knownIssues: [
         {issue:'Corrosion protection bolt holes pitch bearings',severity:'MAJEURE',affected:['SWT-3.6-130','SWT-3.6-107'],bulletin:'Siemens Service Campaign 2010-2011',description:'Corrosion de la protection dans les trous de boulons des paliers de pas. Campagne de remplacement préventif de TOUS les paliers de pas sur les éoliennes 3.6MW.',action:'Remplacement préventif paliers de pas, contrôle UT des trous de boulons, vérification protection anticorrosion',reference:'Windpower Monthly 2010, Modern Power Systems 2011'},
         {issue:'Défaillance boîte de vitesses — remplacement long',severity:'CRITIQUE',affected:['SWT-3.6-120','SWT-3.6-130'],bulletin:'Siemens CTO Statement 2013',description:'Déviations dans la signature de surveillance d\'état de la boîte de vitesses. Remplacement complet nécessaire (100 jours offshore).',action:'Surveillance vibratoire renforcée, analyse huile DOFA, planification remplacement préventif',reference:'London Array incident 2013, Windpower Monthly'},
-        {issue:'Problèmes qualité plateformes 4.X/5.X — pales et paliers principaux',severity:'MAJEURE',affected:['SG 4.X','SG 5.X'],bulletin:'Siemens Energy Ad Hoc 2022',description:'Défauts de qualité sur pales et paliers principaux des plateformes 4.X et 5.X. €1.6Mds de charges provisionnées.',action:'Inspection pales, contrôle paliers principaux, planification maintenance',reference:'Siemens Energy Press Release 2022'}
+        {issue:'Problèmes qualité plateformes 4.X/5.X — pales et paliers principaux',severity:'MAJEURE',affected:['SG 4.X','SG 5.X'],bulletin:'Siemens Energy Ad Hoc 2022',description:'Défauts de qualité sur pales et paliers principaux des plateformes 4.X et 5.X. €1.6Mds de charges provisionnées.',action:'Inspection pales, contrôle paliers principaux, planification maintenance',reference:'Siemens Energy Press Release 2022'},
+        {issue:'Défaut générateur — isolation stator',severity:'MAJEURE',affected:['SWT-3.6-130','SG 3.4-132'],bulletin:'Siemens Gamesa Tech Bulletin 2019',description:'Dégradation isolation enroulements stator due à contraintes thermiques et vibrations. Mesure MEGG et analyse PD révélatrices.',action:'Mesure MEGG, analyse décharges partielles, réparation ou remplacement enroulement',reference:'IEC 60034-1, Siemens Gamesa Maintenance Manual'},
+        {issue:'Fissures nacelle — fatigue structurelle',severity:'MINEURE',affected:['SG 5.0-145','SG 8.0-167'],bulletin:'Siemens Gamesa SB-2020-04',description:'Fissures de fatigue détectées sur structures nacelle après 5+ ans de service. Points critiques: support generator, support BV.',action:'Inspection resserrage, contrôle resserrage boulonnerie, contrôle Dye Penetrant',reference:'Siemens Gamesa Structural Inspection Guide'}
       ],
       maintenance: ['Graissage paliers pas (100h)','Analyse huile BV (500h)','Contrôle vibratoire (continu)','Inspection pales (6 mois)','Serrage boulons nacelle (annuel)','Test frein (trimestriel)','Calibration anémomètre (annuel)']
     },
     'ge vernova': {
-      models: ['GE 5.3-158','GE 5.5-158','GE 6.1-158','GE 3.8-137','GE 4.8-158'],
+      models: ['GE 5.3-158','GE 5.5-158','GE 6.1-158','GE 3.8-137','GE 4.8-158','GE 2.8-103','GE 2.7-129'],
       knownIssues: [
         {issue:'Rupture de pales — Cypress 5.3-158',severity:'CRITIQUE',affected:['GE 5.3-158'],bulletin:'Multiple Incidents 2021-2026',description:'Plusieurs incidents de rupture de pales sur le plateau Cypress 5.3-158 en Suède et Allemagne. La 3ème rupture confirmée en mars 2026.',action:'Inspection NDT pales (UT, PT), contrôle bord d\'attaque, surveillance continue',reference:'Recharge 2026, Windpower Monthly 2023, Wind-Watch 2022'},
         {issue:'Effondrement tours — Cypress',severity:'CRITIQUE',affected:['GE 5.3-158','GE 4.8-158'],bulletin:'GE Vernova Defense 2023',description:'Rapports d\'effondrement de tours sur le plateau Cypress sur 3 dernières années.',action:'Contrôle inclinaison tours, mesure fondations, inspection soudures',reference:'Windpower Monthly 2023'},
-        {issue:'Défauts convertisseurs — perte de puissance',severity:'MAJEURE',affected:['GE 5.3-158'],bulletin:'Technical Bulletin',description:'Défaillance modules IGBT dans le convertisseur, entraînant perte de puissance ou arrêt.',action:'Diagnostic log, remplacement module IGBT, test isolation',reference:'GE Vernova Technical Documentation'}
+        {issue:'Défauts convertisseurs — perte de puissance',severity:'MAJEURE',affected:['GE 5.3-158'],bulletin:'Technical Bulletin',description:'Défaillance modules IGBT dans le convertisseur, entraînant perte de puissance ou arrêt.',action:'Diagnostic log, remplacement module IGBT, test isolation',reference:'GE Vernova Technical Documentation'},
+        {issue:'Défaut pitch system — positionnement pales',severity:'MAJEURE',affected:['GE 5.3-158','GE 4.8-158'],bulletin:'GE Vernova Service Bulletin 2022',description:'Erreurs de positionnement des pales dues à capteurs encodeur défectueux ou batterie backup faible. Arrêt d\'urgence possible.',action:'Calibration encodeur, remplacement batterie backup, vérification câblage pitch',reference:'GE Vernova Pitch System Manual'},
+        {issue:'Défaillance onduleur principal',severity:'CRITIQUE',affected:['GE 5.3-158','GE 6.1-158'],bulletin:'GE Vernova Field Advisory 2023',description:'Défaillance onduleur principal liée à condensateurs dégradés. Perte totale de production possible.',action:'Inspection visuelle condensateurs, mesure ESR, remplacement préventif',reference:'GE Vernova Power Conversion Documentation'}
       ],
       maintenance: ['Analyse vibratoire (continu)','Graissage paliers (250h)','Inspection pales (3 mois)','Test frein (mensuel)','Calibration capteurs (6 mois)','Contrôle convertisseur (annuel)','Serrage nacelle (semestriel)']
     },
     'abb': {
-      models: ['ZS2','ZS1','REJ601','REF615'],
+      models: ['ZS2','ZS1','REJ601','REF615','REF542','RET670','MasterGuard','ZS1.2'],
       knownIssues: [
         {issue:'Poste ABB ZS2 — isolant sulfuré HF',severity:'MAJEURE',affected:['ZS2'],bulletin:'ABB Service Bulletin',description:'Dégradation isolant SF6 dans cellules 225kV. Surveillance pression et qualité gaz obligatoire.',action:'Mesure pression SF6, analyse gaz, remplacement si dégradation',reference:'ABB ZS2 Technical Manual'},
-        {issue:'Relais protection — défaut firmware',severity:'MAJEURE',affected:['REF615','REJ601'],bulletin:'ABB Firmware Update',description:'Mise à jour firmware nécessaire pour relais de protection. Risque de non-fonctionnement en cas de défaut.',action:'Mise à jour firmware, vérification paramètres, test disparition',reference:'ABB Relay Technical Bulletin'}
+        {issue:'Relais protection — défaut firmware',severity:'MAJEURE',affected:['REF615','REJ601','REF542'],bulletin:'ABB Firmware Update',description:'Mise à jour firmware nécessaire pour relais de protection. Risque de non-fonctionnement en cas de défaut.',action:'Mise à jour firmware, vérification paramètres, test disparition',reference:'ABB Relay Technical Bulletin'},
+        {issue:'Disjoncteur HS — mécanisme de fermeture',severity:'MAJEURE',affected:['ZS2','ZS1'],bulletin:'ABB Recall Notice 2021',description:'Défaut mécanisme de fermeture sur disjoncteurs HS. Risque de non-ouverture en cas de défaut.',action:'Inspection mécanisme, lubrification, test ouverture/fermeture',reference:'ABB Switchgear Service Manual'},
+        {issue:'Défaut transformateur de puissance — surchauffe',severity:'CRITIQUE',affected:['ABB Power Transformers'],bulletin:'ABB Transformer Advisory 2020',description:'Surchauffe localisée due à circulations de flux parasitaire dans fixation coque. Monitoring thermographique renforcé.',action:'Thermographie IR, analyse huile DOFA, mesures DGA',reference:'IEC 60076, ABB Transformer Monitoring Guide'}
       ],
       maintenance: ['Analyse gaz SF6 (annuel)','Test relais protection (annuel)','Contrôle contacts disjoncteur (2 ans)','Mesure résistance de contact','Vérification mise à la terre (annuel)']
     },
     'schneider electric': {
-      models:['Prisma','Blokset','Masterpact','Compact NSX'],
+      models:['Prisma','Blokset','Masterpact MTZ','Compact NSX','PowerLogic','Sedna','Acti9'],
       knownIssues:[
-        {issue:'TGBT Prisma — échauffement barres cuivre',severity:'MAJEURE',affected:['Prisma'],bulletin:'Schneider Service Note',description:'Échauffement anormal aux connexions barres dues au desserrage thermique.',action:'Res serrage au couple, thermographie IR, vérification charge',reference:'Schneider Electric TGBT Guide'}
+        {issue:'TGBT Prisma — échauffement barres cuivre',severity:'MAJEURE',affected:['Prisma'],bulletin:'Schneider Service Note',description:'Échauffement anormal aux connexions barres dues au desserrage thermique.',action:'Res serrage au couple, thermographie IR, vérification charge',reference:'Schneider Electric TGBT Guide'},
+        {issue:'Masterpact MTZ — défaut communication',severity:'MINEURE',affected:['Masterpact MTZ'],bulletin:'Schneider TB-2022-003',description:'Intermittence communication Modbus TCP/IP. Firmware v1.2 corrige le problème.',action:'Mise à jour firmware, vérification câblage réseau',reference:'Schneider Electric Firmware Notes'},
+        {issue:'Compact NSX — déclenchement intempestif',severity:'MAJEURE',affected:['Compact NSX'],bulletin:'Schneider Safety Note 2021',description:'Déclenchement intempestif lié à défaut électronique unité de protection Micrologic. Risque de perte de sélection.',action:'Remplacement unité protection, vérification calibrage',reference:'Schneider Compact NSX Technical Guide'}
       ],
       maintenance:['Thermographie IR (semestriel)','Res serrage barres (annuel)','Test disjoncteur (annuel)','Mesure isolement (2 ans)']
+    },
+    'vestas': {
+      models:['V112-3.0','V110-2.0','V126-3.45','V150-4.2','V162-5.6','V236-15.0'],
+      knownIssues:[
+        {issue:'Défaut main bearing — palier principal',severity:'CRITIQUE',affected:['V112-3.0','V110-2.0'],bulletin:'Vestas Quality Notification 2019',description:'Défaillance palier principal liée à lubrification et contamination. Surveillance vibratoire et analyse huile critique.',action:'Analyse vibratoire HACC, mesure température, remplacement si nécessaire',reference:'Vestas Main Bearing Service Manual'},
+        {issue:'Fissure tower — fatigue weld',severity:'CRITIQUE',affected:['V126-3.45','V150-4.2'],bulletin:'Vestas SB-2020-001',description:'Fissures de fatigue aux soudures de tour après cycles charge variable. Inspection UT obligatoire.',action:'Inspection UT soudures, réparation par meulage et re-soudage',reference:'Vestas Structural Integrity Bulletin'},
+        {issue:'Pitch system battery failure',severity:'MAJEURE',affected:['V112-3.0','V110-2.0','V126-3.45'],bulletin:'Vestas Service Information 2021',description:'Défaillance batterie backup pitch system. Positionnement pales impossible en cas de coupure réseau.',action:'Remplacement batterie annuel, test backup, vérification chargeur',reference:'Vestas Pitch System Manual'}
+      ],
+      maintenance:['Analyse vibratoire (continu)','Graissage paliers (500h)','Inspection pales (6 mois)','Test frein (trimestriel)','Calibration capteurs (annuel)']
+    },
+    'siemens energy': {
+      models:['SG 14-222 DD','SG 11.0-200 DD','SWT-7.0-154','SWT-6.0-154'],
+      knownIssues:[
+        {issue:'Generateur direct drive — défaut aimants permanents',severity:'CRITIQUE',affected:['SG 14-222 DD','SG 11.0-200 DD'],bulletin:'Siemens Energy Advisory 2023',description:'Dégradation aimants permanents dans générateur direct drive. Surveillance PD et isolation critique.',action:'Mesure PD, analyse MEGG, monitoring température aimants',reference:'Siemens Energy DD Technical Manual'}
+      ],
+      maintenance:['Monitoring continu aimants (continu)','Analyse huile oléique (500h)','Contrôle paliers (annuel)','Inspection pales (semestriel)']
     }
   },
   async search(query, opts){
@@ -2371,6 +2395,45 @@ const GEEM_WebSearch = {
       });
     }
     return ctx.join('\n');
+  },
+
+  async searchStandard(standardCode){
+    if(!standardCode) return null;
+    var cacheKey='std:'+standardCode;
+    if(this._cache[cacheKey]&&Date.now()-this._cache[cacheKey].ts<this._cacheTTL) return this._cache[cacheKey].data;
+    try{
+      var query=standardCode+' standard electrical maintenance wind turbine';
+      var url='https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1';
+      var resp=await fetch(url,{signal:AbortSignal.timeout(8000)});
+      var data=await resp.json();
+      var result={code:standardCode,title:data.Heading||standardCode,abstract:data.AbstractText||'',url:data.AbstractURL||'',source:data.AbstractSource||''};
+      if(data.RelatedTopics&&Array.isArray(data.RelatedTopics)){
+        result.related=data.RelatedTopics.slice(0,3).map(function(t){return{text:(t.Text||'').substring(0,200),url:t.FirstURL||''};});
+      }
+      this._cache[cacheKey]={ts:Date.now(),data:result};
+      return result;
+    }catch(e){return null;}
+  },
+
+  _standardsKB:{
+    'NF C 15-100':'Installation électrique basse tension — règles françaises. S\'applique aux postes MT/BT.',
+    'IEC 60364':'Installations électriques bâtiments — norme internationale.',
+    'IEC 61400':'Éoliennes — norme internationale conception, installation, maintenance.',
+    'IEC 60076':'Transformateurs de puissance — norme performances et essais.',
+    'IEC 62271':'Appareillage HT — disjoncteurs, contacteurs, interrupteurs.',
+    'ISO 9001':'Systèmes management qualité — applicables maintenance.',
+    'ISO 14001':'Systèmes management environnement.',
+    'ISO 45001':'Systèmes management SST — santé et sécurité au travail.',
+    'ISO 50001':'Systèmes management énergie.',
+    'NF EN 50110':'Exploitation des installations électriques.',
+    'IEEE 519':'Harmoniques — limites de distorsion.',
+    'IEEE C57':'Transformateurs — normes essais.'
+  },
+
+  lookupStandard(code){
+    var known=this._standardsKB[code];
+    if(known) return{code:code,title:code,abstract:known,url:'',source:'Knowledge Base',isKnown:true};
+    return null;
   }
 };
 
@@ -2804,6 +2867,7 @@ const ModuleSync = {
       };
     } catch(e){ /* BroadcastChannel not supported */ }
   },
+
   broadcastChange(key){
     if(this._bc){
       try { this._bc.postMessage({type:'data:changed', key, tabId:this._tabId}); } catch(e){}
@@ -3395,18 +3459,52 @@ const GEEM_AI = {
     var sb=ar.filter(function(x){return Number(x.quantite)<=Number(x.seuilAlerte||0);});
     c.push('STOCK BAS: '+sb.length+' articles');
     try{var w=GEEM_Internet._cache['weather'];if(w&&w.current)c.push('MÉTÉO: '+w.current.temperature+'°C, vent '+w.current.windSpeed+' km/h');}catch(e){}
+    try{
+      var kb=GEEM_WebSearch._manufacturerKB;
+      var mfgIssues=[];
+      Object.keys(kb).forEach(function(mfg){
+        var data=kb[mfg];
+        data.knownIssues.forEach(function(iss){
+          if(iss.severity==='CRITIQUE') mfgIssues.push(mfg.toUpperCase()+': '+iss.issue+' ('+iss.bulletin+')');
+        });
+      });
+      if(mfgIssues.length>0) c.push('PROBLÈMES CONNUS FABRICANTS:\n'+mfgIssues.join('\n'));
+    }catch(e){}
     return c.join('\n');
   },
 
   async aiDiagnose(equipContext){
-    var prompt='DIAGNOSTIC IA — Parc Aftissat\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nÉQUIPEMENT:\n'+(equipContext||'Non spécifié')+'\n\nDiagnostique et fournis en JSON:\n{"diagnostic":"<texte>","severite":"<CRITIQUE|MAJEURE|MINEURE|INFO>","causes_probables":["<cause>"],"actions_recommandees":["<action>"],"pieces_rechange":["<pièce>"],"delai":"<ex: 4-8h>","cout":"<ex: 25 000 MAD>","risque":"<texte>","confidence":<0-100>}';
-    var r=await this._callLLM(prompt,{system:'Ingénieur diagnostic expert éolien + HT. '+this._buildParkContext(),maxTokens:1500});
+    var webContext='';
+    try{
+      var searchQ=(equipContext||'').substring(0,100).replace(/[^\w\sàâäéèêëïîôùûüÿçœæ]/g,' ');
+      var research=await GEEM_WebSearch.researchForDiagnostic(searchQ);
+      if(research&&research.results&&research.results.length>0){
+        webContext='\n\n═══ DONNÉES INTERNET ═══\n'+research.results.slice(0,3).map(function(r){return r.title+' — '+(r.snippet||'');}).join('\n');
+      }
+      if(research&&research.manufacturers&&research.manufacturers.length>0){
+        webContext+='\n\n═══ DONNÉES FABRICANT ═══\n'+research.manufacturers.map(function(m){return m.model+': '+m.issues.join('; ');}).join('\n');
+      }
+    }catch(e){}
+    var prompt='DIAGNOSTIC IA — Parc Aftissat\n\nCONTEXTE:\n'+this._buildParkContext()+webContext+'\n\nÉQUIPEMENT:\n'+(equipContext||'Non spécifié')+'\n\nDiagnostique et fournis en JSON:\n{"diagnostic":"<texte>","severite":"<CRITIQUE|MAJEURE|MINEURE|INFO>","causes_probables":["<cause>"],"actions_recommandees":["<action>"],"pieces_rechange":["<pièce>"],"delai":"<ex: 4-8h>","cout":"<ex: 25 000 MAD>","risque":"<texte>","confidence":<0-100>}';
+    var r=await this._callLLM(prompt,{system:'Ingénieur diagnostic expert éolien + HT. '+this._buildParkContext()+webContext,maxTokens:1500});
     return this._parseAIJSON(r);
   },
 
   async aiRootCause(anomaly){
-    var prompt='ANALYSE CAUSES RACINES (RCA)\n\nANOMALIE:\n- Titre: '+(anomaly.titre||anomaly.title||'N/A')+'\n- Description: '+(anomaly.description||'N/A')+'\n- Lieu: '+(anomaly.poste||anomaly.lieu||'N/A')+'\n- Gravité: '+(anomaly.gravite||'N/A')+'\n\nCONTEXTE:\n'+this._buildParkContext()+'\n\nRCA (Ishikawa/5 Pourquoi) en JSON:\n{"cause_racine":"<texte>","method":"<Ishikawa|5 Pourquoi>","causes":[{"categorie":"<Milieu|Méthode|Main_d_oeuvre|Matériel|Mesure>","description":"<texte>"}],"enchainement":["<cause> → <conséquence>"],"actions_correctives":["<action>"],"actions_preventives":["<action>"],"confidence":<0-100>}';
-    var r=await this._callLLM(prompt,{system:'Expert RCA installations électriques HT et éoliennes. Méthodes: Ishikawa, 5 Pourquoi, Arbre des pannes.',maxTokens:2000});
+    var webContext='';
+    try{
+      var desc=(anomaly.titre||anomaly.title||'')+' '+(anomaly.description||'');
+      var searchQ=desc.substring(0,120).replace(/[^\w\sàâäéèêëïîôùûüÿçœæ]/g,' ');
+      var research=await GEEM_WebSearch.researchForDiagnostic(searchQ);
+      if(research&&research.results&&research.results.length>0){
+        webContext='\n\n═══ DONNÉES INTERNET ═══\n'+research.results.slice(0,3).map(function(r){return r.title+' — '+(r.snippet||'');}).join('\n');
+      }
+      if(research&&research.manufacturers&&research.manufacturers.length>0){
+        webContext+='\n\n═══ DONNÉES FABRICANT ═══\n'+research.manufacturers.map(function(m){return m.model+': '+m.issues.join('; ');}).join('\n');
+      }
+    }catch(e){}
+    var prompt='ANALYSE CAUSES RACINES (RCA)\n\nANOMALIE:\n- Titre: '+(anomaly.titre||anomaly.title||'N/A')+'\n- Description: '+(anomaly.description||'N/A')+'\n- Lieu: '+(anomaly.poste||anomaly.lieu||'N/A')+'\n- Gravité: '+(anomaly.gravite||'N/A')+'\n\nCONTEXTE:\n'+this._buildParkContext()+webContext+'\n\nRCA (Ishikawa/5 Pourquoi) en JSON:\n{"cause_racine":"<texte>","method":"<Ishikawa|5 Pourquoi>","causes":[{"categorie":"<Milieu|Méthode|Main_d_oeuvre|Matériel|Mesure>","description":"<texte>"}],"enchainement":["<cause> → <conséquence>"],"actions_correctives":["<action>"],"actions_preventives":["<action>"],"confidence":<0-100>}';
+    var r=await this._callLLM(prompt,{system:'Expert RCA installations électriques HT et éoliennes. Méthodes: Ishikawa, 5 Pourquoi, Arbre des pannes.'+webContext,maxTokens:2000});
     return this._parseAIJSON(r);
   },
 
@@ -14598,7 +14696,27 @@ const GEEM_AI_Chat = {
         const history = this._history.slice(-10).map(h => ({ role: h.role === 'bot' ? 'assistant' : 'user', content: h.content }));
         const messages = [...history, { role: 'user', content: input }];
         const system = this._buildSystemPrompt(ctx);
-        const result = await GEEM_Connect.chat(messages, { system: system, maxTokens: 1024 });
+        let webResearchContext = '';
+        if(this._mode === 'maintenance'){
+          const diagnosticKeywords = ['anomalie','panne','défaut','alarme','vibration','fuite','surchauffe','buzzer','roulement','transformateur','disjoncteur','turbine','palier','boîte','huile','SF6','IGBT','pale','pitch','yaw','générateur','convertisseur','condensateur','isolation','court-circuit','thermographie','ultrason','scada'];
+          const isDiagnostic = diagnosticKeywords.some(kw => lower.includes(kw));
+          if(isDiagnostic){
+            try {
+              const searchQuery = input.substring(0,120).replace(/[^\w\sàâäéèêëïîôùûüÿçœæ]/g,' ');
+              const research = await GEEM_WebSearch.researchForDiagnostic(searchQuery);
+              if(research && research.results && research.results.length > 0){
+                const topResults = research.results.slice(0,4).map(r => r.title + ' — ' + (r.snippet||'')).join('\n');
+                webResearchContext = '\n\n═══ DONNÉES INTERNET ═══\n' + topResults + '\nUtilise ces informations pour enrichir ton diagnostic.';
+              }
+              if(research && research.manufacturers && research.manufacturers.length > 0){
+                const mfgInfo = research.manufacturers.map(m => m.model + ': ' + m.issues.join('; ')).join('\n');
+                webResearchContext += '\n\n═══ DONNÉES FABRICANT ═══\n' + mfgInfo;
+              }
+            } catch(e) { console.warn('[AI Chat] Web search failed:', e.message); }
+          }
+        }
+        const finalSystem = system + webResearchContext;
+        const result = await GEEM_Connect.chat(messages, { system: finalSystem, maxTokens: 1024 });
         if(result && result.text){
           onDone({ text: result.text, actions: ['Résumé','KPI','Rechercher','Aide'], provider: result.provider + '/' + result.model });
           return;
