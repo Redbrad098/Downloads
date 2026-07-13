@@ -988,6 +988,15 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
 .ai-input:focus{border-color:var(--accent);}
 .ai-send{padding:10px 18px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;transition:filter .15s;}
 .ai-send:hover{filter:brightness(1.1);}
+.ai-attach-btn{width:40px;height:40px;border-radius:8px;border:1px solid var(--border-line);background:var(--bg-raised);color:var(--text-faint);cursor:pointer;font-size:18px;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0;}
+.ai-attach-btn:hover{border-color:var(--accent);color:var(--accent);background:rgba(14,148,136,.06);}
+.ai-attach-btn.has-photo{border-color:var(--accent);color:var(--accent);background:rgba(14,148,136,.1);}
+.ai-photo-preview{position:relative;display:inline-block;margin:4px 0;max-width:200px;border-radius:8px;overflow:hidden;border:1px solid var(--border-line);}
+.ai-photo-preview img{width:100%;display:block;border-radius:8px;}
+.ai-photo-preview .ai-photo-remove{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.7);color:#fff;border:none;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;}
+.ai-photo-preview .ai-photo-label{position:absolute;bottom:0;left:0;right:0;padding:4px 8px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;text-align:center;}
+.ai-msg img.chat-photo{max-width:280px;border-radius:8px;margin-top:6px;border:1px solid var(--border-line);}
+.ai-msg .ai-vision-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;background:rgba(99,102,241,.1);color:#6366f1;margin-top:4px;}
 .ai-typing{display:flex;gap:4px;padding:8px 16px;align-self:flex-start;}
 .ai-typing span{width:7px;height:7px;border-radius:50%;background:var(--text-faint);animation:aiDot 1.2s infinite;}
 .ai-typing span:nth-child(2){animation-delay:.2s;}
@@ -14661,9 +14670,18 @@ function renderAIChat(el){
             ? GEEM_AI_Chat._renderActions(['Explique-moi la photosynthèse','Code Python tri bulle','Quelle est la capitale du Maroc ?','Calcul dérivée','Histoire de l\'IA','Blague technique'])
             : GEEM_AI_Chat._renderActions(['Résumé','Diagnostic rapide','Créer intervention','Stock en alerte','Historique','KPI','Rechercher','Procédure'])}
         </div>
-        <div class="ai-input-wrap">
-          <input type="text" class="ai-input" id="aiInput" placeholder="${GEEM_AI_Chat._mode==='general'?'Posez-moi n\'importe quelle question...':'Tapez votre question... (ex: résumé, création intervention)'}" autocomplete="off">
-          <button class="ai-send" id="aiSend">Envoyer</button>
+        <div class="ai-input-wrap" style="flex-direction:column;gap:6px;">
+          <div id="aiPhotoPreview" style="display:none;" class="ai-photo-preview">
+            <img id="aiPhotoThumb" src="" alt="Preview">
+            <button class="ai-photo-remove" id="aiPhotoRemove" title="Retirer">✕</button>
+            <div class="ai-photo-label">📷 Photo jointe — sera analysée par IA Vision</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input type="file" id="aiPhotoInput" accept="image/*" style="display:none;">
+            <button class="ai-attach-btn" id="aiAttachBtn" title="Joindre une photo pour analyse IA">📷</button>
+            <input type="text" class="ai-input" id="aiInput" placeholder="${GEEM_AI_Chat._mode==='general'?'Posez-moi n\'importe quelle question... ou joignez une photo 📷':'Tapez votre question... ou joignez une photo 📷'}" autocomplete="off" style="flex:1;">
+            <button class="ai-send" id="aiSend">Envoyer</button>
+          </div>
         </div>
       </div>
       <div class="ai-sidebar-panel">
@@ -14695,16 +14713,111 @@ function renderAIChat(el){
     </div>`;
   const input = document.getElementById('aiInput');
   const send = document.getElementById('aiSend');
+  const attachBtn = document.getElementById('aiAttachBtn');
+  const photoInput = document.getElementById('aiPhotoInput');
+  const photoPreview = document.getElementById('aiPhotoPreview');
+  const photoThumb = document.getElementById('aiPhotoThumb');
+  const photoRemove = document.getElementById('aiPhotoRemove');
+  let pendingPhotoDataUrl = null;
+  let pendingPhotoFile = null;
+  if(attachBtn && photoInput){
+    attachBtn.onclick = ()=> photoInput.click();
+    photoInput.onchange = function(e){
+      const file = e.target.files[0];
+      if(!file || !file.type.startsWith('image/')) return;
+      if(file.size > 10*1024*1024){toast('Photo trop volumineuse (max 10 Mo)');return;}
+      const reader = new FileReader();
+      reader.onload = function(ev){
+        pendingPhotoDataUrl = ev.target.result;
+        pendingPhotoFile = file;
+        photoThumb.src = pendingPhotoDataUrl;
+        photoPreview.style.display = 'inline-block';
+        attachBtn.classList.add('has-photo');
+        input.placeholder = 'Décrivez ce que vous voyez sur la photo...';
+        input.focus();
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+  if(photoRemove){
+    photoRemove.onclick = function(){
+      pendingPhotoDataUrl = null;
+      pendingPhotoFile = null;
+      photoPreview.style.display = 'none';
+      photoThumb.src = '';
+      photoInput.value = '';
+      attachBtn.classList.remove('has-photo');
+      input.placeholder = GEEM_AI_Chat._mode==='general'?'Posez-moi n\'importe quelle question... ou joignez une photo 📷':'Tapez votre question... ou joignez une photo 📷';
+    };
+  }
   function sendMsg(){
     const q = input.value.trim();
-    if(!q) return;
+    const hasPhoto = !!pendingPhotoDataUrl;
+    if(!q && !hasPhoto) return;
     const msgs = document.getElementById('aiMessages');
-    msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(q, true));
+    let userMsg = q || '📷 Photo jointe';
+    if(hasPhoto) userMsg += ' — Analysez cette photo';
+    msgs.insertAdjacentHTML('beforeend', '<div class="ai-msg user">'+esc(userMsg)+(hasPhoto?'<br><img class="chat-photo" src="'+pendingPhotoDataUrl+'">':'')+'</div>');
+    const savedPhoto = pendingPhotoDataUrl;
+    const savedFile = pendingPhotoFile;
     input.value = '';
+    if(photoRemove) photoRemove.click();
     GEEM_AI_Chat._scrollToBottom();
     msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderTyping());
     GEEM_AI_Chat._scrollToBottom();
-    if(GEEM_Connect.hasAnyKey()){
+    if(hasPhoto && GEEM_Connect.hasAnyKey()){
+      const visionPrompt = 'Analyse technique de cette image pour le Parc Éolien Aftissat.\n' +
+        (q ? 'Question de l\'utilisateur: ' + q + '\n' : '') +
+        'Contexte: Parc éolien Aftissat, 96 éoliennes, 401.6 MW, poste 225/33 kV.\n' +
+        'Identifie toute anomalie, défaut, non-conformité visible. Pour chaque finding: type, title, description, gravite, risque, action corrective, norme.\n' +
+        'Réponds en JSON: {"score":<0-100>,"evaluation":"<CONFORME|ACCEPTABLE|NON_CONFORME|DANGEREUX>","anomalies":[{"type":"","title":"","description":"","gravite":"","risque":"","action":"","norme":"","confidence":<0-100>}],"synthèse":"","recommandations":[""],"description_image":""}';
+      GEEM_Connect.vision(savedPhoto, visionPrompt, {maxTokens:3000}).then(function(aiResult){
+        const typing = document.getElementById('aiTyping');
+        if(typing) typing.remove();
+        if(aiResult && aiResult.text){
+          let parsed = null;
+          try{
+            const cleaned = aiResult.text.replace(/```json\n?/g,'').replace(/```\n?/g,'').trim();
+            const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+            if(jsonMatch) parsed = JSON.parse(jsonMatch[0]);
+          }catch(e){}
+          if(parsed){
+            const evalColor = parsed.evaluation==='CONFORME'?'#10b981':parsed.evaluation==='ACCEPTABLE'?'#f59e0b':parsed.evaluation==='NON_CONFORME'?'#f97316':'#ef4444';
+            let h = '<div class="ai-vision-badge">🧠 Vision IA — '+esc(aiResult.provider)+' · '+esc(aiResult.model)+'</div>';
+            h += '<div style="margin:6px 0;"><span style="padding:3px 10px;border-radius:6px;font-weight:700;font-size:12px;background:'+evalColor+'20;color:'+evalColor+';">'+(parsed.evaluation||'ANALYSÉ')+'</span> ';
+            h += '<span style="font-size:11px;color:var(--text-faint);">Score: '+(parsed.score||'?')+'/100</span></div>';
+            if(parsed.description_image) h += '<div style="font-size:11px;color:var(--text-secondary);margin:6px 0;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid #3b82f6;">📷 '+esc(parsed.description_image)+'</div>';
+            if(parsed.anomalies && parsed.anomalies.length > 0){
+              h += '<div style="font-size:12px;font-weight:700;margin:8px 0 4px;">🔍 '+parsed.anomalies.length+' anomalie(s) détectée(s)</div>';
+              parsed.anomalies.forEach(function(a,i){
+                const sevColor = a.gravite==='CRITIQUE'?'#ef4444':a.gravite==='MAJEURE'?'#f59e0b':'#3b82f6';
+                h += '<div style="padding:8px;margin-bottom:4px;border-radius:6px;border-left:3px solid '+sevColor+';background:var(--bg-raised);font-size:11px;">';
+                h += '<strong>#'+(i+1)+' '+esc(a.title||'Anomalie')+'</strong> <span style="color:'+sevColor+';font-weight:700;">'+esc(a.gravite||'')+'</span>';
+                if(a.description) h += '<div style="color:var(--text-secondary);margin-top:2px;">'+esc(a.description)+'</div>';
+                if(a.risque) h += '<div style="color:var(--text-faint);margin-top:2px;">Risque: '+esc(a.risque)+'</div>';
+                if(a.action) h += '<div style="color:var(--brand-green);margin-top:2px;">→ '+esc(a.action)+'</div>';
+                if(a.norme) h += '<div style="color:var(--text-faint);font-size:10px;margin-top:2px;">Norme: '+esc(a.norme)+'</div>';
+                h += '</div>';
+              });
+            }
+            if(parsed.synthèse || parsed.synthese) h += '<div style="margin-top:8px;padding:8px;background:var(--bg-raised);border-radius:6px;border-left:3px solid var(--accent);font-size:11px;"><strong>📝 Synthèse:</strong> '+esc(parsed.synthèse||parsed.synthese)+'</div>';
+            if(parsed.recommandations && parsed.recommandations.length > 0) h += '<div style="margin-top:6px;font-size:11px;"><strong>🎯 Recommandations:</strong><br>'+parsed.recommandations.map(function(r){return '• '+esc(r);}).join('<br>')+'</div>';
+            msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg(h, false));
+          } else {
+            msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg('<div class="ai-vision-badge">🧠 Vision IA</div><div style="margin-top:4px;">'+esc(aiResult.text.substring(0,1500))+'</div>', false));
+          }
+          GEEM_AI_Chat._history.push({role:'user',content:userMsg},{role:'bot',content:'[Vision IA] '+(parsed?(parsed.synthèse||parsed.synthese||'Analyse effectuée'):'Réponse brute')});
+        } else {
+          msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("⚠️ Erreur Vision IA. Vérifiez votre clé API dans Paramètres.", false));
+        }
+        GEEM_AI_Chat._scrollToBottom();
+      }).catch(function(err){
+        const typing = document.getElementById('aiTyping');
+        if(typing) typing.remove();
+        msgs.insertAdjacentHTML('beforeend', GEEM_AI_Chat._renderMsg("⚠️ Erreur Vision IA: "+(err.message||'Erreur réseau'), false));
+        GEEM_AI_Chat._scrollToBottom();
+      });
+    } else if(GEEM_Connect.hasAnyKey()){
       GEEM_AI_Chat._generateResponseAsync(q, function(resp){
         const typing = document.getElementById('aiTyping');
         if(typing) typing.remove();
@@ -15073,6 +15186,16 @@ const GEEM_Vision = {
       {anomaly:'Arc électrique visible', risk:'Brûlure, incendie, explosion', prob:'Élevée', action:'Arrêt immédiat, consignation LOTO, réparation', norm:'NF C 18-510'},
       {anomaly:'Humidité / condensation', risk:'Corrosion, diminution isolement', prob:'Moyenne', action:'Ventilation, traitement anti-humidité', norm:'IEC 60364-5-52'},
       {anomaly:'Soudures de mauvaise qualité', risk:'Résistance de contact, échauffement', prob:'Moyenne', action:'Re-soudage, contrôle visuel + thermographique', norm:'NF EN 1090'},
+      {anomaly:'Isolement craquelé / brûlé', risk:'Court-circuit, danger mortel', prob:'Élevée', action:'Remplacement câble, test diélectrique', norm:'NF C 15-100 §52'},
+      {anomaly:'TGBT — cellule défaillante', risk:'Coupe de courant, incendie', prob:'Moyenne', action:'Diagnostic voie, remplacement disjoncteur', norm:'NF C 15-100 §53'},
+      {anomaly:'Transformateur — fuite huile', risk:'Incendie, pollution, sous-refroidissement', prob:'Élevée', action:'Colmatage urgence, vidange, remplacement joint', norm:'IEC 60076'},
+      {anomaly:'Transformateur — température anormale', risk:'Dégradation isolant, explosion', prob:'Élevée', action:'Charge réduite, ventilation, contrôle DOFA', norm:'IEC 60076-7'},
+      {anomaly:'Disjoncteur 225kV — manœuvre impossible', risk:'Non-protection réseau, surtension', prob:'Élevée', action:'Vérification mécanisme, graissage, réparation', norm:'IEC 62271'},
+      {anomaly:'Câble 225kV — gaine endommagée', risk:'Défaut isolant, explosion', prob:'Élevée', action:'Mesure résistance isolant, réparation gaine', norm:'IEC 60840'},
+      {anomaly:'Cellule MT — échauffement barres', risk:'Incendie, arrêt poste', prob:'Élevée', action:'Thermographie, res serrage, vérification charge', norm:'NF C 15-100 §53'},
+      {anomaly:'Relais protection — défaut affichage', risk:'Non-fonctionnement protection', prob:'Moyenne', action:'Vérification paramètres, étalonnage, remplacement', norm:'IEC 60255'},
+      {anomaly:'Conducteur nu — contact structure', risk:'Court-circuit, électrocution', prob:'Élevée', action:'Isolement, éloignement, vérification portée', norm:'NF C 15-100 §52'},
+      {anomaly:'Paratonnerre — élément manquant', risk:'Foudre, surtension', prob:'Moyenne', action:'Remplacement, mesure résistance terre', norm:'NF EN 62305'},
     ],
     mecanique: [
       {anomaly:'Roulement usé / défaillant', risk:'Arrêt machine, dommages collatéraux', prob:'Élevée', action:'Remplacement, alignement, graissage', norm:'ISO 10816'},
@@ -15080,6 +15203,15 @@ const GEEM_Vision = {
       {anomaly:'Vibration excessive', risk:'Déséquilibre, alignement, défaillance', prob:'Moyenne', action:'Analyse FFT, balourd, alignement laser', norm:'ISO 20816'},
       {anomaly:'Jeu mécanique excessif', risk:'Bruit, usure accélérée, jeu', prob:'Moyenne', action:'Réglage, remplacement pièces usées', norm:'NF E 60-300'},
       {anomaly:'Serrage boulons insuffisant', risk:'Décollement, vibrations', prob:'Moyenne', action:'Res serrage au couple, contrôle', norm:'NF E 25-001'},
+      {anomaly:'Pales éoliennes — érosion bord d\'attaque', risk:'Perte de rendement, déséquilibre', prob:'Élevée', action:'Réparation composit, contrôle érosion', norm:'IEC 61400-5'},
+      {anomaly:'Boîte de vitesses — bruit anormal', risk:'Défaillance engrenage, arrêt', prob:'Élevée', action:'Analyse vibratoire, huile, remplacement', norm:'ISO 14179'},
+      {anomaly:'Generateur — surchauffe bobinage', risk:'Brûlage isolant, arrêt long', prob:'Élevée', action:'Mesure résistance, isolation, ventilation', norm:'IEC 60034'},
+      {anomaly:'Frein — usure plaquettes', risk:'Non-freinage, ruotation à vide', prob:'Moyenne', action:'Remplacement plaquettes, réglage jeu', norm:'ISO 6310'},
+      {anomaly:'Cardan / arbre transmission — jeu', risk:'Vibrations, rupture', prob:'Moyenne', action:'Contrôle usure, remplacement joint', norm:'DIN 808'},
+      {anomaly:'Système hydraulique — fuite', risk:'Perte de pression, pollution', prob:'Moyenne', action:'Détection fuite, remplacement flexible', norm:'ISO 4413'},
+      {anomaly:'Ventilateur radiateur — inclinaison pales', risk:'Surchauffe, refroidissement insuffisant', prob:'Moyenne', action:'Réglage, remembrance pale', norm:'ISO 5801'},
+      {anomaly:'Resserage rotor — couple insuffisant', risk:'Désassemblage, jeu axial', prob:'Élevée', action:'Contrôle couple serrage, remplacement boulons', norm:'VDI 2230'},
+      {anomaly:'Couplage élastique — dégradation', risk:'Transmissions vibrations, rupture', prob:'Moyenne', action:'Remplacement couplage, alignement', norm:'DIN 740'},
     ],
     structure: [
       {anomaly:'Corrosion structurelle', risk:'Effondrement, perte de résistance', prob:'Moyenne', action:'Traitement anti-corrosion, mesure épaisseur', norm:'NF EN 1090'},
@@ -15087,6 +15219,27 @@ const GEEM_Vision = {
       {anomaly:'Déformation / fléchissement', risk:'Instabilité structurelle', prob:'Moyenne', action:'Redressement, renfort, remplacement', norm:'Eurocode 3'},
       {anomaly:'Boulonnerie manquante', risk:'Affaiblissement structure', prob:'Moyenne', action:'Remplacement, contrôle couple', norm:'NF EN 14399'},
       {anomaly:'Peinture / protection dégradée', risk:'Corrosion accélérée', prob:'Faible', action:'Décapage, peinture, traitement', norm:'NF EN ISO 12944'},
+      {anomaly:'Tour éolienne — fissure mât', risk:'Effondrement, danger mortel', prob:'Élevée', action:'Inspection UT, soudure de réparation', norm:'IEC 61400-1'},
+      {anomaly:'Fondation — tassement différentiel', risk:'Inclinaison mât, rupture', prob:'Élevée', action:'Mesure nivellement,Injection résine', norm:'Eurocode 7'},
+      {anomaly:'Nacelle — fuite toit / joint', risk:'Infiltration, dommages composants', prob:'Moyenne', action:'Étanchéité, remplacement joint', norm:'IEC 61400-5'},
+      {anomaly:'Échelle / garde-corps — défaut', risk:'Chute personne', prob:'Élevée', action:'Réparation/remplacement, vérification', norm:'NF EN 14122'},
+      {anomaly:'Câble de tirage — corrasion', risk:'Rupture, chute nacelle', prob:'Élevée', action:'Remplacement, contrôle périodique', norm:'IEC 61400-5'},
+      {anomaly:'Poste métallique — portique corrodé', risk:'Effondrement, défaut structure', prob:'Moyenne', action:'Sablage, peinture, renfort', norm:'NF EN 1090'},
+      {anomaly:'Coffret — joint de porte défaillant', risk:'Infiltration eau/poussière', prob:'Faible', action:'Remplacement joint IP65', norm:'IEC 60529'},
+    ],
+    turbine_specific: [
+      {anomaly:'Capteur vent (anémomètre) — dysfonctionnement', risk:'Perte contrôle vitesse, arrêt', prob:'Moyenne', action:'Étalonnage, remplacement capteur', norm:'IEC 61400-12'},
+      {anomaly:'Système de pivottage — blocage', risk:'Non-orientation vent, perte production', prob:'Élevée', action:'Vérification moteur, engrainage, réparation', norm:'IEC 61400-1'},
+      {anomaly:'Système de câblage nacelle — Usure', risk:'Court-circuit, incendie', prob:'Moyenne', action:'Contrôle visuel, remplacement câbles', norm:'IEC 61400-5'},
+      {anomaly:'Contrôleur — erreur SCADA', risk:'Arrêt automatique, perte données', prob:'Moyenne', action:'Diagnostic log, reset, remplacement module', norm:'IEC 61400-25'},
+      {anomaly:'Système hydraulique pale — fuite', risk:'Perte pitch, rotation non contrôlée', prob:'Élevée', action:'Détection fuite, remplacement joint/tuyau', norm:'ISO 4413'},
+      {anomaly:'Fusible HV — grillé', risk:'Coupe circuit, arrêt turbine', prob:'Moyenne', action:'Remplacement fusible, diagnostic cause', norm:'IEC 60269'},
+      {anomaly:'Système de frein — usure disque', risk:'Non-freinage urgence', prob:'Élevée', action:'Remplacement disque/plaquettes, réglage', norm:'ISO 6310'},
+      {anomaly:'Converter — défaut IGBT', risk:'Perte puissance, arrêt', prob:'Élevée', action:'Remplacement module, test', norm:'IEC 61400-1'},
+      {anomaly:'Rotor — déséquilibre de masse', risk:'Vibrations, dommages roulements', prob:'Élevée', action:'Balourd, mesures vibrations, réparation', norm:'ISO 10816'},
+      {anomaly:'Monitoring vibrations — capteur défaillant', risk:'Perte détection défaut', prob:'Moyenne', action:'Remplacement capteur, vérification câblage', norm:'ISO 10816'},
+      {anomaly:'Système anti-givrage — non-fonctionnel', risk:'Givrage pales, perte production', prob:'Moyenne', action:'Vérification résistances, capteurs, remplacement', norm:'IEC 61400-1'},
+      {anomaly:'Barre de charge — position anormale', risk:'Non-mise en service, danger', prob:'Moyenne', action:'Vérification mécanisme, remplacement', norm:'IEC 62271'},
     ],
     securite: [
       {anomaly:'EPI manquant / périmé', risk:'Accident, brûlure, chute', prob:'Moyenne', action:'Remplacement, vérification dates', norm:'NF EN 12100'},
@@ -15095,16 +15248,38 @@ const GEEM_Vision = {
       {anomaly:'Zone de danger non balisée', risk:'Accident, intrusion', prob:'Moyenne', action:'Balisage, clôture, signalisation', norm:'NF EN 12100'},
       {anomaly:'Consignation non respectée', risk:'Électrocution, accident grave', prob:'Élevée', action:'Application LOTO stricte, formation', norm:'NF C 18-510'},
       {anomaly:'Câblage au sol non protégé', risk:'Chute, dommages câbles', prob:'Moyenne', action:'Passage protégé, chemins de câbles', norm:'NF C 15-100'},
+      {anomaly:'Vérin hydraulique — fuite sous pression', risk:'Projection huile, brûlure, glissade', prob:'Élevée', action:'Arrêt, consignation, remplacement joint', norm:'ISO 4413'},
+      {anomaly:'Coffret électrique — accès non restreint', risk:'Électrocution, manipulation non autorisée', prob:'Moyenne', action:'Verrouillage, étiquetage, restriction', norm:'NF C 18-510'},
+      {anomaly:'Balançoire / harnais — défaut', risk:'Chute de hauteur', prob:'Élevée', action:'Retrait immédiat, contrôle périodique', norm:'NF EN 361'},
+      {anomaly:'Gant isolant — trou / déchirure', risk:'Électrocution', prob:'Élevée', action:'Remplacement, test diélectrique', norm:'EN 60903'},
+      {anomaly:'Éclairage de sécurité — défaillant', risk:'Non-évacuation, panique', prob:'Moyenne', action:'Remplacement ampoule/LED, test autonomie', norm:'NF EN 1838'},
+      {anomaly:'Couloir d\'évacuation — encombré', risk:'Non-évacuation, piégeage', prob:'Moyenne', action:'Dégagement, marquage sol', norm:'NF EN 1127'},
     ],
     qualite: [
       {anomaly:'Encrassement / dépôt', risk:'Dégradation, surchauffe', prob:'Moyenne', action:'Nettoyage, contrôle filtres', norm:'ISO 8573'},
       {anomaly:'Calibration périmée', risk:'Mesure erronée, non-conformité', prob:'Moyenne', action:'Étalonnage, replacement', norm:'ISO 17025'},
       {anomaly:'Document technique absent', risk:'Non-conformité, erreur', prob:'Faible', action:'Mise à jour documentation', norm:'ISO 9001'},
+      {anomaly:'Filtre à huile encrassé', risk:'Contamination, usure accélérée', prob:'Moyenne', action:'Remplacement, vidange', norm:'ISO 4406'},
+      {anomaly:'Filtre air — colmaté', risk:'Réduction débit, surchauffe', prob:'Moyenne', action:'Remplacement, nettoyage', norm:'ISO 16890'},
+      {anomaly:'Étiquette d\'identification absente', risk:'Erreur maintenance, traçabilité', prob:'Faible', action:'Étiquetage conforme', norm:'ISO 14224'},
+      {anomaly:'Niveau huile hors tolérance', risk:'Sous-lubrification, contamination', prob:'Moyenne', action:'Vidange, complément, analyse DOFA', norm:'ISO 4406'},
+      {anomaly:'Écrou de verrouillage manquant', risk:'Desserrage, perte composant', prob:'Moyenne', action:'Remplacement, verrouillage', norm:'NF E 25-001'},
+      {anomaly:'Joint torique — état dégradé', risk:'Fuite, contamination', prob:'Moyenne', action:'Remplacement, vérification rainure', norm:'ISO 3601'},
+      {anomaly:'Marquage de câble absent', risk:'Erreur raccordement, non-conformité', prob:'Faible', action:'Étiquetage, marquage conforme', norm:'NF C 15-100 §13'},
     ],
     conformite: [
       {anomaly:'Norme non respectée', risk:'Sanction, danger', prob:'Variable', action:'Mise en conformité, audit', norm:'NF C 15-100'},
       {anomaly:'Certificat expiré', risk:'Non-conformité légale', prob:'Moyenne', action:'Renouvellement, re-certification', norm:'NF EN 17065'},
       {anomaly:'Raccordement non conforme', risk:'Danger, inefficacité', prob:'Élevée', action:'Remise en conformité', norm:'NF C 15-100 §6'},
+      {anomaly:'Plan de prévention absent', risk:'Amende, accident', prob:'Moyenne', action:'Rédaction, mise à jour', norm:'Code travail L4121'},
+      {anomaly:' registre de maintenance non tenu', risk:'Non-traçabilité, amende', prob:'Moyenne', action:'Mise à jour registre, digitalisation', norm:'ISO 55001'},
+      {anomaly:'Conformité CE marquage absent', risk:'Mise sur marché illicite', prob:'Moyenne', action:'Vérification conformité, marquage CE', norm:'Règlement CE 765'},
+    ],
+    thermal: [
+      {anomaly:'Point chaud IR détecté', risk:'Défaillance imminente, incendie', prob:'Élevée', action:'Thermographie détaillée, arrêt si >80°C', norm:'NF C 15-100'},
+      {anomaly:'Suralimentation thermique', risk:'Dégradation isolant, court-circuit', prob:'Élevée', action:'Réduction charge, ventilation, contrôle', norm:'IEC 60076'},
+      {anomaly:'Dérive thermique capteur', risk:'Mesure erronée, non-fonctionnement protection', prob:'Moyenne', action:'Étalonnage, remplacement capteur', norm:'IEC 60076-7'},
+      {anomaly:'Branche thermique — surchauffe', risk:'Déclenchement, perte production', prob:'Moyenne', action:'Vérification contact, res serrage', norm:'NF C 15-100'},
     ],
   },
 
@@ -15158,7 +15333,7 @@ const GEEM_Vision = {
     const brightness=(avgR+avgG+avgB)/3;
     const contrast=(maxR-Math.min(avgR,1))+((maxG-Math.min(avgG,1))+(maxB-Math.min(avgB,1)))/3;
     const findings=[];
-    const pRed=redHot/total,pBrown=brownRust/total,pBlue=blueWet/total,pDark=darkDirty/total,pYellow=yellowWarn/total,pGray=grayMetal/total;
+    const pRed=redHot/total,pBrown=brownRust/total,pBlue=blueWet/total,pDark=darkDirty/total,pYellow=yellowWarn/total,pGray=grayMetal/total,pGreen=greenMold/total;
 
     // Electrical detection
     if(pRed>0.02) findings.push(this._makeFinding('electrique','Point chaud détecté','Zones rouges/chaudes potentiellement surchauffées — risque de surcharge ou défaut de contact','CRITIQUE','Échauffement, incendie, dommages isolant','Élevée','Vérifier charge, ventilation, isolant. Thermographie IR recommandée','NF C 15-100 §52',Math.min(95,40+pRed*800)));
@@ -15185,6 +15360,82 @@ const GEEM_Vision = {
 
     // Darkness / poor visibility
     if(brightness<40) findings.push(this._makeFinding('securite','Visibilité insuffisante','Image très sombre — éclairage insuffisant pour inspection fiable','MINEURE','Inspection incomplète, risque manqué','Faible','Re-photo avec éclairage adapté','NF EN 12464-1',60));
+
+    // Advanced texture analysis — edge density
+    let edgeCount2=0;
+    for(let y=1;y<imageData.height-1;y++){
+      for(let x=1;x<imageData.width-1;x++){
+        const idx=(y*imageData.width+x)*4;
+        const idxR=(y*imageData.width+x+1)*4;
+        const idxD=((y+1)*imageData.width+x)*4;
+        const gx=Math.abs(d[idx]-d[idxR])+Math.abs(d[idx+1]-d[idxR+1])+Math.abs(d[idx+2]-d[idxR+2]);
+        const gy=Math.abs(d[idx]-d[idxD])+Math.abs(d[idx+1]-d[idxD+1])+Math.abs(d[idx+2]-d[idxD+2]);
+        if(gx+gy>150) edgeCount2++;
+      }
+    }
+    const edgePct=edgeCount2/(imageData.width*imageData.height);
+    if(edgePct>0.15) findings.push(this._makeFinding('qualite','Texture anormale détectée','Densité de contours élevée — surface endommagée, fissures ou encrassement hétérogène','MAJEURE','Dégradation avancée, défaut structurel','Moyenne','Inspection visuelle détaillée, mesure d\'épaisseur, contrôle NDT','ISO 4287',Math.min(80,40+edgePct*200)));
+    if(edgePct>0.08&&edgePct<=0.15) findings.push(this._makeFinding('qualite','Texture hétérogène','Légère irrégularité de surface — usure ou début de dégradation','MINEURE','Usure progressive','Faible','Surveillance, contrôle visuel périodique','ISO 4287',Math.min(70,35+edgePct*150)));
+
+    // Green vegetation/mold detection
+    if(pGreen>0.06) findings.push(this._makeFinding('securite','Végétation / moisissure détectée','Présence de zones vertes indiquant végétation invasive ou moisissure sur équipement','MAJEURE','Humidité, contamination, dégradation','Moyenne','Nettoyage, traitement antifongique, vérifier étanchéité','ISO 16000',Math.min(82,30+pGreen*500)));
+
+    // Orange/amber detection (rust variant, oil stains)
+    let orangeCount=0;
+    for(let i=0;i<d.length;i+=4){
+      if(d[i]>180&&d[i+1]>80&&d[i+1]<160&&d[i+2]<80) orangeCount++;
+    }
+    const pOrange=orangeCount/total;
+    if(pOrange>0.03) findings.push(this._makeFinding('mecanique','Traces d\'huile / rouille avancée','Zones orange pouvant indiquer huile dégradée ou rouille avancée','MAJEURE','Contamination, perte structurelle','Moyenne','Nettoyage, analyse contaminant, traitement anti-corrosion','ISO 4406',Math.min(85,35+pOrange*600)));
+
+    // Purple/UV detection (UV degradation, electrical arcing)
+    let purpleCount=0;
+    for(let i=0;i<d.length;i+=4){
+      if(d[i]>100&&d[i+2]>150&&d[i+1]<80) purpleCount++;
+    }
+    const pPurple=purpleCount/total;
+    if(pPurple>0.02) findings.push(this._makeFinding('electrique','Dégradation UV / arc électrique','Zones violettes pouvant indiquer dégradation UV ou traces d\'arc électrique','MAJEURE','Isolement dégradé, danger électrique','Élevée','Vérification isolation, thermographie, test diélectrique','NF C 15-100',Math.min(83,40+pPurple*700)));
+
+    // Color uniformity analysis (high variance = contamination or damage)
+    let varianceR=0,varianceG=0,varianceB=0;
+    for(let i=0;i<d.length;i+=4){
+      varianceR+=Math.pow(d[i]-avgR,2);
+      varianceG+=Math.pow(d[i+1]-avgG,2);
+      varianceB+=Math.pow(d[i+2]-avgB,2);
+    }
+    varianceR=Math.sqrt(varianceR/total);
+    varianceG=Math.sqrt(varianceG/total);
+    varianceB=Math.sqrt(varianceB/total);
+    const colorVariance=(varianceR+varianceG+varianceB)/3;
+    if(colorVariance>60) findings.push(this._makeFinding('qualite','Hétérogénéité colorimétrique forte','Variation importante des couleurs — contamination, taches ou dégradation localisée','MINEURE','Non-uniformité, défaut de surface','Faible','Nettoyage, inspection visuelle détaillée','ISO 3668',Math.min(72,30+colorVariance)));
+
+    // Black spot detection (burn marks, soot)
+    let blackSpotCount=0;let maxBlackCluster=0;let currentCluster=0;
+    for(let y=0;y<imageData.height;y++){
+      for(let x=0;x<imageData.width;x++){
+        const idx=(y*imageData.width+x)*4;
+        if(d[idx]<30&&d[idx+1]<30&&d[idx+2]<30){
+          blackSpotCount++;
+          currentCluster++;
+          if(currentCluster>maxBlackCluster) maxBlackCluster=currentCluster;
+        } else { currentCluster=0; }
+      }
+    }
+    const pBlack=blackSpotCount/total;
+    if(pBlack>0.1&&maxBlackCluster>500) findings.push(this._makeFinding('electrique','Traces de brûlure / suie détectée','Zones noires concentrées indiquant brûlure, suie ou dégradation thermique sévère','CRITIQUE','Incendie passé/possible, danger immédiat','Élevée','Arrêt, consignation LOTO, inspection complète, remplacement si nécessaire','NF C 18-510',Math.min(90,45+pBlack*400)));
+
+    // White/bright spot detection (reflections, flash, hot spots)
+    let whiteCluster=0;let maxWhiteCluster=0;let wCluster=0;
+    for(let y=0;y<imageData.height;y++){
+      for(let x=0;x<imageData.width;x++){
+        const idx=(y*imageData.width+x)*4;
+        if(d[idx]>240&&d[idx+1]>240&&d[idx+2]>240){
+          wCluster++;
+          if(wCluster>maxWhiteCluster) maxWhiteCluster=wCluster;
+        } else { wCluster=0; }
+      }
+    }
+    if(maxWhiteCluster>300) findings.push(this._makeFinding('electrique','Reflet / flash suspect','Zone blanche intense pouvant indiquer arc électrique, flash ou reflet sur surface métallique','MAJEURE','Arc électrique, danger', maxWhiteCluster>1000?'Élevée':'Moyenne','Contrôle disjoncteur, vérifier trace arc, thermographie','NF C 18-510',Math.min(80,50+maxWhiteCluster/50)));
 
     if(findings.length===0) findings.push(this._makeFinding('qualite','Aucun défaut majeur détecté','Image dans les paramètres normaux — aucun signal d\'anomalie pixel identifié','MINEURE','Aucun risque immédiat identifié','Faible','Continuer surveillance périodique','ISO 9001',95));
 
