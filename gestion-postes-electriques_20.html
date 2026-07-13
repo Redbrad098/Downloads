@@ -1084,6 +1084,184 @@ input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:var(--accent
 .exec-bar{flex:1;border-radius:4px 4px 0 0;position:relative;transition:height .5s ease;min-width:20px;}
 .exec-bar .eb-label{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-size:8px;color:var(--text-faint);white-space:nowrap;}
 .exec-bar .eb-val{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;font-family:var(--font-mono);}
+
+/* === Sidebar Enhanced === */
+.sidebar-search{position:relative;padding:0 8px 8px;}
+.sidebar-search input{width:100%;padding:6px 8px 6px 28px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:11px;outline:none;}
+.sidebar-search input:focus{border-color:var(--accent);}
+.sidebar-search svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);width:12px;height:12px;color:var(--text-faint);}
+.sidebar-fav-toggle{font-size:9px;color:var(--text-faint);cursor:pointer;padding:2px 8px;margin-bottom:4px;display:flex;align-items:center;gap:4px;}
+.sidebar-fav-toggle:hover{color:var(--accent);}
+.nav-status{width:7px;height:7px;border-radius:50%;margin-left:auto;flex-shrink:0;}
+.nav-status.green{background:#10b981;box-shadow:0 0 4px #10b98180;}
+.nav-status.yellow{background:#f59e0b;box-shadow:0 0 4px #f59e0b80;}
+.nav-status.red{background:#ef4444;box-shadow:0 0 4px #ef444480;}
+.nav-item .nav-fav{opacity:0;cursor:pointer;font-size:10px;transition:opacity .15s;}
+.nav-item:hover .nav-fav{opacity:.5;}
+.nav-item .nav-fav.active{opacity:1;color:#f59e0b;}
+.nav-tooltip{position:fixed;left:220px;background:var(--bg-panel);border:1px solid var(--border-line);border-radius:8px;padding:10px 14px;font-size:11px;color:var(--text-primary);box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:9999;pointer-events:none;max-width:260px;opacity:0;transition:opacity .15s;}
+.nav-tooltip.show{opacity:1;}
+.nav-tooltip .tt-title{font-weight:700;margin-bottom:4px;}
+.nav-tooltip .tt-stat{color:var(--text-muted);font-size:10px;}
+
+/* === AI Copilot Enhanced === */
+.ai-copilot-grid{display:grid;grid-template-columns:1fr 320px;gap:16px;min-height:500px;}
+.ai-sidebar-panel{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:12px;padding:14px;overflow-y:auto;max-height:600px;}
+.ai-sidebar-panel h4{margin:0 0 10px;font-size:12px;color:var(--text-faint);text-transform:uppercase;letter-spacing:.5px;}
+.ai-module-card{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;cursor:pointer;font-size:12px;transition:background .15s;margin-bottom:4px;}
+.ai-module-card:hover{background:var(--bg-raised);}
+.ai-module-card .amc-icon{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.ai-module-card .amc-count{margin-left:auto;font-size:10px;color:var(--text-faint);font-family:var(--font-mono);}
+.ai-suggestion{padding:8px 12px;border:1px solid var(--border-line);border-radius:8px;cursor:pointer;font-size:12px;transition:all .15s;margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+.ai-suggestion:hover{border-color:var(--accent);background:var(--accent)08;}
+.ai-suggestion .as-icon{font-size:16px;}
+.ai-suggestion .as-text{flex:1;}
+.ai-suggestion .as-badge{font-size:9px;padding:2px 6px;border-radius:4px;background:var(--bg-raised);color:var(--text-faint);}
+.ai-procedure{background:var(--bg-raised);border:1px solid var(--border-line);border-radius:10px;padding:14px;margin-top:12px;}
+.ai-procedure h5{margin:0 0 8px;font-size:13px;}
+.ai-procedure ol{margin:0;padding-left:20px;}
+.ai-procedure li{font-size:12px;padding:3px 0;color:var(--text-secondary);}
+.ai-kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0;}
+.ai-kpi-box{background:var(--bg-raised);border-radius:8px;padding:10px;text-align:center;}
+.ai-kpi-box .kb-val{font-size:18px;font-weight:700;font-family:var(--font-mono);}
+.ai-kpi-box .kb-lbl{font-size:10px;color:var(--text-faint);margin-top:2px;}
+
+/* === Integration Hub Enhanced === */
+.integ-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap;}
+.integ-tab{padding:6px 14px;border-radius:8px;border:1px solid var(--border-line);cursor:pointer;font-size:12px;transition:all .15s;}
+.integ-tab:hover{border-color:var(--accent);}
+.integ-tab.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+.integ-api-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}
+.integ-api-card{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;transition:all .2s;}
+.integ-api-card:hover{border-color:var(--accent);box-shadow:0 4px 12px rgba(14,148,136,.08);}
+.api-monitor-row{display:grid;grid-template-columns:1fr 100px 100px 140px 1fr;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border-line);font-size:12px;}
+.api-monitor-header{font-weight:700;color:var(--text-faint);font-size:11px;text-transform:uppercase;border-bottom:2px solid var(--border-line);}
+.api-status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;}
+.api-status-dot.on{background:#10b981;box-shadow:0 0 6px #10b98180;}
+.api-status-dot.off{background:#ef4444;box-shadow:0 0 6px #ef444480;}
+.api-log-entry{padding:6px 10px;border-bottom:1px solid var(--border-line);font-size:11px;font-family:var(--font-mono);display:flex;gap:8px;}
+.api-log-entry .log-time{color:var(--text-faint);flex-shrink:0;}
+.api-log-entry .log-ok{color:#10b981;}
+.api-log-entry .log-err{color:#ef4444;}
+
+/* === Supervision Live Enhanced === */
+.live-sensor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:16px;}
+.live-sensor{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:12px;text-align:center;transition:all .2s;}
+.live-sensor:hover{border-color:var(--accent);}
+.ls-icon{font-size:22px;margin-bottom:4px;}
+.ls-val{font-size:20px;font-weight:700;font-family:var(--font-mono);}
+.ls-lbl{font-size:10px;color:var(--text-faint);margin-top:2px;}
+.ls-trend{font-size:10px;margin-top:4px;}
+.ls-trend.up{color:#ef4444;}
+.ls-trend.down{color:#10b981;}
+.live-heatmap{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin:12px 0;}
+.hm-cell{aspect-ratio:1;border-radius:3px;position:relative;cursor:pointer;transition:transform .1s;}
+.hm-cell:hover{transform:scale(1.3);z-index:2;}
+.hm-cell[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:105%;left:50%;transform:translateX(-50%);background:var(--bg-panel);border:1px solid var(--border-line);border-radius:4px;padding:3px 6px;font-size:9px;white-space:nowrap;z-index:10;}
+.live-drill{display:flex;align-items:center;gap:6px;margin-bottom:12px;font-size:12px;}
+.live-drill span{cursor:pointer;color:var(--accent);font-weight:600;}
+.live-drill span.current{color:var(--text-primary);cursor:default;}
+.alarm-timeline{position:relative;padding-left:20px;}
+.alarm-timeline::before{content:'';position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--border-line);}
+.alarm-tl-item{position:relative;padding:8px 0 8px 16px;font-size:12px;}
+.alarm-tl-item::before{content:'';position:absolute;left:-17px;top:12px;width:10px;height:10px;border-radius:50%;border:2px solid var(--border-line);background:var(--bg-panel);}
+.alarm-tl-item.crit::before{border-color:#ef4444;background:#ef4444;}
+.alarm-tl-item.warn::before{border-color:#f59e0b;background:#f59e0b;}
+.alarm-tl-item.info::before{border-color:#0EA5E9;background:#0EA5E9;}
+
+/* === Vision IA Enhanced === */
+.vision-compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px;}
+.vision-compare-panel{background:var(--bg-raised);border:1px solid var(--border-line);border-radius:10px;padding:12px;text-align:center;}
+.vision-compare-panel img{width:100%;border-radius:8px;}
+.vision-history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;margin-top:12px;}
+.vision-history-thumb{aspect-ratio:1;border-radius:6px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:border-color .15s;}
+.vision-history-thumb:hover,.vision-history-thumb.active{border-color:var(--accent);}
+.vision-history-thumb img{width:100%;height:100%;object-fit:cover;}
+.vision-ocr-result{background:var(--bg-raised);border:1px solid var(--border-line);border-radius:8px;padding:12px;margin-top:12px;font-family:var(--font-mono);font-size:13px;}
+
+/* === Reports Enhanced === */
+.reports-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+.reports-toolbar select,.reports-toolbar input{padding:6px 10px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:12px;}
+.reports-toolbar select:focus,.reports-toolbar input:focus{border-color:var(--accent);}
+.report-schedule-list{margin-top:16px;}
+.report-schedule-item{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--border-line);border-radius:8px;margin-bottom:6px;font-size:12px;}
+.report-schedule-item .rsi-freq{font-weight:700;min-width:80px;}
+.report-schedule-item .rsi-last{color:var(--text-faint);margin-left:auto;}
+.report-gen-progress{height:4px;background:var(--border-line);border-radius:2px;overflow:hidden;margin:8px 0;}
+.report-gen-progress .fill{height:100%;background:var(--accent);border-radius:2px;transition:width .3s;}
+
+/* === Executive Enhanced === */
+.exec-ranking{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;}
+.exec-ranking h4{margin:0 0 10px;font-size:13px;display:flex;align-items:center;gap:6px;}
+.exec-rank-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border-line);font-size:12px;}
+.exec-rank-num{width:22px;height:22px;border-radius:50%;background:var(--bg-raised);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;}
+.exec-rank-num.top{background:var(--accent);color:#fff;}
+.exec-compare{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0;}
+.exec-compare-card{background:var(--bg-raised);border-radius:8px;padding:10px;text-align:center;}
+.exec-compare-card .ec-prev{font-size:11px;color:var(--text-faint);}
+.exec-compare-card .ec-curr{font-size:16px;font-weight:700;}
+.exec-compare-card .ec-delta{font-size:10px;margin-top:2px;}
+.exec-compare-card .ec-delta.up{color:#10b981;}
+.exec-compare-card .ec-delta.down{color:#ef4444;}
+
+/* === New Module: Predictive === */
+.pred-gauge{width:120px;height:120px;border-radius:50%;border:8px solid var(--border-line);position:relative;margin:0 auto 12px;}
+.pred-gauge-fill{position:absolute;inset:-8px;border-radius:50%;border:8px solid transparent;border-top-color:var(--accent);transform:rotate(var(--rot,0deg));transition:transform .5s;}
+.pred-card{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:14px;margin-bottom:10px;}
+.pred-timeline{position:relative;padding-left:16px;border-left:2px solid var(--border-line);}
+.pred-tl-node{position:relative;padding:8px 0 8px 14px;font-size:12px;}
+.pred-tl-node::before{content:'';position:absolute;left:-21px;top:10px;width:12px;height:12px;border-radius:50%;border:2px solid var(--accent);background:var(--bg-panel);}
+
+/* === New Module: IoT Center === */
+.iot-device-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+.iot-device{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:12px;transition:all .2s;}
+.iot-device:hover{border-color:var(--accent);}
+.iot-device .id-status{width:8px;height:8px;border-radius:50%;display:inline-block;}
+.iot-device .id-status.on{background:#10b981;}
+.iot-device .id-status.off{background:#ef4444;}
+.iot-device .id-status.warn{background:#f59e0b;}
+
+/* === New Module: Energy === */
+.energy-bar-chart{display:flex;align-items:flex-end;gap:6px;height:180px;padding:0 4px;margin:12px 0;}
+.energy-bar{flex:1;border-radius:4px 4px 0 0;position:relative;transition:height .3s;min-width:20px;}
+.energy-bar .eb-label{position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:8px;color:var(--text-faint);white-space:nowrap;}
+.energy-bar .eb-val{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;}
+.energy-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;}
+
+/* === New Module: Risk AMDEC === */
+.amdec-matrix{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:12px 0;}
+.amdec-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;border-radius:4px;cursor:pointer;transition:transform .1s;}
+.amdec-cell:hover{transform:scale(1.1);z-index:2;}
+.risk-card{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;}
+.risk-level{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;flex-shrink:0;}
+
+/* === New Module: Knowledge === */
+.kb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;}
+.kb-card{background:var(--bg-panel);border:1px solid var(--border-line);border-radius:10px;padding:16px;cursor:pointer;transition:all .2s;}
+.kb-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(14,148,136,.08);}
+.kb-card .kb-icon{font-size:24px;margin-bottom:8px;}
+.kb-card h4{margin:0 0 4px;font-size:13px;}
+.kb-card p{margin:0;font-size:11px;color:var(--text-muted);}
+
+/* === New Module: Workflow === */
+.wf-chain{display:flex;align-items:center;gap:4px;margin:12px 0;flex-wrap:wrap;}
+.wf-step{padding:8px 14px;border-radius:8px;border:1px solid var(--border-line);font-size:11px;display:flex;align-items:center;gap:6px;}
+.wf-step.done{border-color:#10b981;background:#10b98110;color:#10b981;}
+.wf-step.current{border-color:var(--accent);background:var(--accent)10;color:var(--accent);font-weight:700;}
+.wf-step.pending{color:var(--text-faint);}
+.wf-arrow{color:var(--text-faint);font-size:14px;}
+.wf-task{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border-line);border-radius:8px;margin-bottom:6px;}
+.wf-task .wft-status{width:20px;height:20px;border-radius:50%;border:2px solid var(--border-line);display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;}
+.wf-task .wft-status.done{border-color:#10b981;background:#10b981;color:#fff;}
+
+/* === New Module: Audit === */
+.audit-entry{display:grid;grid-template-columns:140px 1fr 100px 80px;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border-line);font-size:12px;align-items:center;}
+.audit-entry:hover{background:var(--bg-raised);}
+.audit-diff{display:flex;gap:6px;align-items:center;font-size:11px;}
+.audit-diff .old{background:#ef444420;color:#ef4444;padding:2px 6px;border-radius:4px;text-decoration:line-through;}
+.audit-diff .new{background:#10b98120;color:#10b981;padding:2px 6px;border-radius:4px;}
+.audit-ip{font-family:var(--font-mono);color:var(--text-faint);font-size:10px;}
+
 </style>
 </head>
 <body>
@@ -1618,6 +1796,13 @@ const ICONS = {
   bell:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
   bellRing:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M2 8c0-3.3 2.7-6 6-6"/><path d="M22 8c0-3.3-2.7-6-6-6"/></svg>`,
   info:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+  cpu:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="15" x2="23" y2="15"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="15" x2="4" y2="15"/></svg>`,
+  pulse:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+  zap:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  shield:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+  book:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  flow:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M5 9v3a4 4 0 0 0 4 4h2"/><path d="M19 9v3a4 4 0 0 1-4 4h-2"/></svg>`,
+  audit:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg>`,
 
   /* --- Modules couleurs (pour badges sidebar) --- */
   c_green:`#10b981`, c_blue:`#3b82f6`, c_orange:`#f59e0b`, c_red:`#ef4444`,
@@ -4074,31 +4259,64 @@ const NAV = [
   {key:'documents',           label:'Documents importants',   icon:ICONS.folder,     color:ICONS.c_pink,   badge:()=>DB.documents?.length||0},
   {key:'iso',                 label:'Conformité ISO',         icon:ICONS.check,      color:'#6366F1',      badge:()=>{const u=(DB.isoActions||[]).filter(a=>a.statut!=='Clôturée');return u.length||null;}},
   {key:'pdfEditor',           label:'Éditeur PDF',            icon:ICONS.pdf,        color:ICONS.c_slate,  badge:null},
-  {key:'ai',                  label:'Assistant IA',           icon:ICONS.ai,         color:ICONS.c_indigo, badge:null},
-  {key:'integrations',        label:'Intégrations',           icon:ICONS.network,    color:ICONS.c_cyan,   badge:null},
-  {key:'live',                label:'Supervision Live',       icon:ICONS.bolt,       color:ICONS.c_red,    badge:null},
+  {key:'ai',                  label:'Assistant IA',           icon:ICONS.ai,         color:ICONS.c_indigo, badge:()=>{const a=(DB.anomalies||[]).filter(x=>x.statut!=='Clôturée');return a.length>5?'IA':null;}},
+  {key:'integrations',        label:'Intégrations',           icon:ICONS.network,    color:ICONS.c_cyan,   badge:()=>{const off=['graphql','slack'];return off.length||null;}},
+  {key:'live',                label:'Supervision Live',       icon:ICONS.bolt,       color:ICONS.c_red,    badge:()=>{const a=(DB.alarms||[]).filter(x=>!x.acknowledged);return a.length||null;}},
   {key:'vision',              label:'Vision IA',              icon:ICONS.search,     color:ICONS.c_pink,   badge:null},
   {key:'reports',             label:'Rapports Auto',          icon:ICONS.word,       color:ICONS.c_green,  badge:null},
   {key:'exec',                label:'Tableau Exécutif',       icon:ICONS.dashboard,  color:ICONS.c_indigo, badge:null},
+  {key:'predictive',          label:'Maintenance Prédictive', icon:ICONS.cpu,        color:ICONS.c_purple, badge:()=>{const r=(DB.turbines||[]).filter(t=>t.statut==='En arrêt');return r.length>3?'!':null;}},
+  {key:'iot',                 label:'IoT Center',             icon:ICONS.pulse,      color:ICONS.c_teal,   badge:()=>{return DB.turbines&&DB.turbines.length?'240':null;}},
+  {key:'energy',              label:'Energy Management',      icon:ICONS.zap,        color:ICONS.c_orange, badge:null},
+  {key:'risk',                label:'Risk Management',        icon:ICONS.shield,     color:ICONS.c_red,    badge:()=>{const d=(DB.dangers||[]).filter(x=>x.statut==='Active');return d.length||null;}},
+  {key:'knowledge',           label:'Knowledge Center',       icon:ICONS.book,       color:ICONS.c_blue,   badge:null},
+  {key:'workflow',            label:'Workflow Center',        icon:ICONS.flow,       color:ICONS.c_cyan,   badge:()=>{return (DB.permits||[]).filter(p=>p.statut==='Actif').length||null;}},
+  {key:'audit',               label:'Audit Center',           icon:ICONS.audit,      color:ICONS.c_slate,  badge:null},
 ];
 
 function renderSidebar(){
   const el = document.getElementById('sidebar');
   const isDark = document.documentElement.getAttribute('data-theme')==='dark';
   const burgerOpen = el.classList.contains('mobile-open');
+  const favs = (function(){try{return JSON.parse(localStorage.getItem('geem_favs')||'[]');}catch(e){return [];}})();
+  const searchQ = el._searchQ || '';
+  const filteredNav = searchQ ? NAV.filter(n=>n.label.toLowerCase().includes(searchQ.toLowerCase())) : NAV;
+  const favNav = filteredNav.filter(n=>favs.includes(n.key));
+  const otherNav = filteredNav.filter(n=>!favs.includes(n.key));
+  const alarmCount = (DB.alarms||[]).filter(a=>!a.acknowledged).length;
   el.innerHTML = `
     <button class="burger ${burgerOpen?'open':''}" id="burgerBtn" aria-label="Menu" title="Menu"><span></span></button>
     <div class="brand">
       <img src="${LOGO_DATA_URL}" alt="GEEM - Parc Aftissat EEM/Nareva" class="brand-logo">
     </div>
-    <div class="nav-section-label">Modules</div>
-    ${NAV.map(n=>{
+    <div class="sidebar-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="sidebarSearch" placeholder="Rechercher module…" value="${searchQ}" autocomplete="off">
+    </div>
+    ${favs.length&&!searchQ?'<div class="sidebar-fav-toggle" id="favToggle">★ Favoris</div>':''}
+    ${favNav.map(n=>{
       const isActive = route===n.key;
       const badgeVal = n.badge ? n.badge() : null;
+      const statusColor = n.key==='live'?(alarmCount>3?'red':alarmCount>0?'yellow':'green'):null;
       return `<div class="nav-item ${isActive?'active':''}" data-nav="${n.key}" style="${isActive?'--mod-color:'+n.color:''}">
         <span class="nav-icon" style="color:${isActive?n.color:''}">${n.icon}</span>
         <span class="nav-label">${n.label}</span>
         ${badgeVal?`<span class="nav-badge" style="background:${n.color}">${badgeVal}</span>`:''}
+        ${statusColor?`<span class="nav-status ${statusColor}"></span>`:''}
+        <span class="nav-fav active" data-fav="${n.key}" title="Retirer des favoris">★</span>
+      </div>`;
+    }).join('')}
+    ${favNav.length&&otherNav.length?'<div class="nav-section-label" style="margin-top:4px;">Modules</div>':''}
+    ${otherNav.map(n=>{
+      const isActive = route===n.key;
+      const badgeVal = n.badge ? n.badge() : null;
+      const statusColor = n.key==='live'?(alarmCount>3?'red':alarmCount>0?'yellow':'green'):null;
+      return `<div class="nav-item ${isActive?'active':''}" data-nav="${n.key}" style="${isActive?'--mod-color:'+n.color:''}">
+        <span class="nav-icon" style="color:${isActive?n.color:''}">${n.icon}</span>
+        <span class="nav-label">${n.label}</span>
+        ${badgeVal?`<span class="nav-badge" style="background:${n.color}">${badgeVal}</span>`:''}
+        ${statusColor?`<span class="nav-status ${statusColor}"></span>`:''}
+        <span class="nav-fav${favs.includes(n.key)?' active':''}" data-fav="${n.key}" title="Ajouter aux favoris">☆</span>
       </div>`;
     }).join('')}
     <div class="sidebar-foot">
@@ -4120,6 +4338,22 @@ function renderSidebar(){
       route = n.dataset.nav; clearFormSnapshot(); renderAll();
     };
   });
+  el.querySelectorAll('[data-fav]').forEach(f=>{
+    f.onclick = (e)=>{
+      e.stopPropagation();
+      const key = f.dataset.fav;
+      let favs;
+      try{favs=JSON.parse(localStorage.getItem('geem_favs')||'[]');}catch(ex){favs=[];}
+      if(favs.includes(key)) favs=favs.filter(x=>x!==key); else favs.push(key);
+      try{localStorage.setItem('geem_favs',JSON.stringify(favs));}catch(ex){}
+      renderSidebar();
+    };
+  });
+  const searchInput = document.getElementById('sidebarSearch');
+  if(searchInput){
+    searchInput.oninput = ()=>{ el._searchQ = searchInput.value; renderSidebar(); };
+    if(searchQ) searchInput.focus();
+  }
   document.getElementById('darkModeToggle').onclick = ()=>{
     const current = document.documentElement.getAttribute('data-theme');
     const next = current==='dark' ? 'light' : 'dark';
@@ -4135,7 +4369,6 @@ function renderSidebar(){
       el.classList.toggle('mobile-closed', isOpen);
       burgerBtn.classList.toggle('open', !isOpen);
     };
-    /* Start collapsed on mobile */
     if(window.innerWidth<=820 && !el.classList.contains('mobile-open')){
       el.classList.add('mobile-closed');
     }
@@ -4152,7 +4385,7 @@ function renderAll(){
 function renderTopbar(){
   const el = document.getElementById('topbar');
   if(window.__topbarOutsideClick) document.removeEventListener('click', window.__topbarOutsideClick);
-  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres'};
+  const titles = {dashboard:'Tableau de bord', planning:'Planning', interventions:'Interventions', anomalies:'Anomalies niveau poste électrique', visites:'Visites TPE I · II · III', turbineMaintenance:'Maintenance Turbine', networkMaintenance:'Maintenance Réseau Interne', stock:'Gestion de stock', dangers:'Situations dangereuses', documents:'Documents importants', settings:'Paramètres', ai:'Assistant IA — Copilot Maintenance', integrations:'Hub d\'Intégrations', live:'Supervision Temps Réel', vision:'Vision IA — Analyse Photos', reports:'Rapports Automatiques', exec:'Tableau de Bord Exécutif', predictive:'Maintenance Prédictive', iot:'IoT Center — Capteurs', energy:'Energy Management', risk:'Risk Management — AMDEC', knowledge:'Knowledge Center', workflow:'Workflow Center', audit:'Audit Center'};
   const now = new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
   el.innerHTML = `
     <div>
@@ -4476,6 +4709,13 @@ function renderContent(){
   if(route==='vision') return renderVision(el);
   if(route==='reports') return renderReports(el);
   if(route==='exec') return renderExec(el);
+  if(route==='predictive') return renderPredictive(el);
+  if(route==='iot') return renderIoT(el);
+  if(route==='energy') return renderEnergy(el);
+  if(route==='risk') return renderRisk(el);
+  if(route==='knowledge') return renderKnowledge(el);
+  if(route==='workflow') return renderWorkflow(el);
+  if(route==='audit') return renderAudit(el);
   if(MODULES[route]) return renderModuleList(el, route);
 }
 
@@ -5809,12 +6049,12 @@ function quickPrint(title, fields, record){
 ========================================================================== */
 const ROLES = {
   'Admin':              { label:'Administrateur', permissions:['*'], color:'var(--accent-red)' },
-  'ResponsableMaint':   { label:'Responsable Maintenance', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','teams','dangers','permits','isoAudits','ai','integrations','live','vision','reports','exec'], color:'var(--accent-purple)' },
-  'Operateur':          { label:'Opérateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','ai','live','reports'], color:'var(--brand-blue)' },
-  'HSE':                { label:'Responsable HSE', permissions:['dashboard','hse','dangers','interventions','visites','workOrders','teams','documents','pdfEditor','planning','isoAudits','isoIncidents','permits','ai','reports'], color:'var(--accent-amber)' },
-  'Technicien':         { label:'Technicien', permissions:['dashboard','windFarm','substations','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','ai','vision'], color:'var(--brand-green)' },
-  'Magasinier':         { label:'Magasinier', permissions:['dashboard','stock','ai'], color:'var(--accent-teal)' },
-  'Viewer':             { label:'Observateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','ai'], color:'var(--text-muted)' },
+  'ResponsableMaint':   { label:'Responsable Maintenance', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','teams','dangers','permits','isoAudits','ai','integrations','live','vision','reports','exec','predictive','iot','energy','risk','knowledge','workflow','audit'], color:'var(--accent-purple)' },
+  'Operateur':          { label:'Opérateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','pdfEditor','ai','live','reports','exec','predictive','iot','energy','knowledge'], color:'var(--brand-blue)' },
+  'HSE':                { label:'Responsable HSE', permissions:['dashboard','hse','dangers','interventions','visites','workOrders','teams','documents','pdfEditor','planning','isoAudits','isoIncidents','permits','ai','reports','exec','risk','knowledge','workflow','audit'], color:'var(--accent-amber)' },
+  'Technicien':         { label:'Technicien', permissions:['dashboard','windFarm','substations','interventions','workOrders','anomalies','visites','turbineMaintenance','networkMaintenance','stock','documents','ai','vision','live','iot','energy','knowledge'], color:'var(--brand-green)' },
+  'Magasinier':         { label:'Magasinier', permissions:['dashboard','stock','ai','knowledge'], color:'var(--accent-teal)' },
+  'Viewer':             { label:'Observateur', permissions:['dashboard','windFarm','substations','scada','performance','planning','ai','exec','knowledge'], color:'var(--text-muted)' },
 };
 
 function getCurrentUser(){
@@ -12675,6 +12915,17 @@ const GEEM_AI_Chat = {
     {match:/ prédict|forecast|anticip/i, respond:'predictif'},
     {match:/ coût|price|prix|budget/i, respond:'cout'},
     {match:/ KPI|indicateur|performance/i, respond:'kpi'},
+    {match:/ créer.*intervention|intervention.*créer|nouvelle intervention/i, respond:'creerIntervention'},
+    {match:/ procédure|procedure|étapes|comment faire/i, respond:'procedure'},
+    {match:/ historique|history| passé|derniers/i, respond:'historique'},
+    {match:/ résumé|summary|synthèse|bilan/i, respond:'resume'},
+    {match:/ rechercher|chercher|trouver|search/i, respond:'recherche'},
+    {match:/ traduire|translate|anglais|french/i, respond:'traduction'},
+    {match:/ énergie|energy|consommation|élec/i, respond:'energie'},
+    {match:/ risque|AMDEC|risk|criticité/i, respond:'risque'},
+    {match:/ iot|capteur|sensor|mqtt/i, respond:'iot'},
+    {match:/ workflow|validation|approbation/i, respond:'workflow'},
+    {match:/ audit|traçabilité|change/i, respond:'audit'},
   ],
 
   _buildContext(){
@@ -12685,16 +12936,33 @@ const GEEM_AI_Chat = {
     const alarmsNonAck = (DB.alarms||[]).filter(a=>!a.acknowledged);
     const turbinesTotal = (DB.turbines||[]).length;
     const turbinesOK = (DB.turbines||[]).filter(t=>t.statut==='Fonctionnement').length;
+    const articles = DB.articles||[];
+    const totalStock = articles.reduce((s,a)=>s+Number(a.quantite||0)*Number(a.prixUnitaire||0),0);
+    const visites = DB.visites||[];
+    const permits = (DB.permits||[]).filter(p=>p.statut==='Actif');
+    const isoAudits = DB.isoAudits||[];
+    const lotoOps = DB.lotoOperations||[];
+    const documents = DB.documents||[];
+    const overdueInterv = (DB.interventions||[]).filter(i=>i.datePrevue&&i.datePrevue<new Date().toISOString().slice(0,10)&&i.statut!=='Terminée'&&i.statut!=='Clôturée');
     return {
       anomaliesOuvertes: anomOuvertes.length,
       anomaliesCritiques: anomOuvertes.filter(a=>a.gravite==='Critique').length,
       interventionsEnCours: intervEnCours.length,
+      interventionsRetard: overdueInterv.length,
       stockEnAlerte: stockAlerte.length,
+      stockRupture: articles.filter(a=>Number(a.quantite)===0).length,
       dangersActifs: dangersActifs.length,
       alarmsNonAck: alarmsNonAck.length,
       turbinesTotal,
       turbinesOK,
       disponibilite: turbinesTotal>0 ? Math.round(turbinesOK/turbinesTotal*100) : 0,
+      valeurStock: totalStock,
+      nbVisites: visites.length,
+      permitsActifs: permits.length,
+      nbAudits: isoAudits.length,
+      nbLoto: lotoOps.length,
+      nbDocuments: documents.length,
+      nbArticles: articles.length,
     };
   },
 
@@ -12738,7 +13006,42 @@ const GEEM_AI_Chat = {
       case 'vibration': return {text:`**Diagnostic : Vibration anormale**\n\n**Cause probable** :\n• Déséquilibre rotor\n• Défaut d'alignement\n• Palier défaillant\n• Résonance structure\n\n**Solution** :\n1. Analyse spectrale (FFT)\n2. Balourd dynamique si nécessaire\n3. Alignement laser précis\n4. Mesure avant/après\n\n**Délai** : ${A['Vibration'].temps}\n**Coût estimé** : ${A['Vibration'].cout}`, actions:['Créer intervention','Analyse FFT','Voir historique']};
       case 'température': return {text:`**Diagnostic : Température élevée**\n\n**Cause probable** :\n• Surcharge持续\n• Ventilation bloquée\n• Capteur défaillant\n• Isolation dégradée\n\n**Solution** :\n1. Vérifier ventilation/filtration\n2. Contrôler capteur (thermocouple)\n3. Réduire charge si possible\n4. Nettoyage échangeur\n\n**Délai** : ${A['Température'].temps}\n**Coût estimé** : ${A['Température'].cout}`, actions:['Créer intervention','Caméra thermique','Voir alarmes']};
       case 'éclairage': return {text:`**Diagnostic : Défaut éclairage**\n\n• Vérifier ampoule/LED\n• Contrôler disjoncteur\n• Inspecter câblage\n\n**Délai** : ${A['Éclairage'].temps} | **Coût** : ${A['Éclairage'].cout}`, actions:['Créer intervention','Voir stock']};
-      default: return {text:'Analyse en cours...', actions:[]};
+      case 'creerIntervention': {
+        const lastInterv = (DB.interventions||[]).slice(-1)[0];
+        const nextId = lastInterv ? 'INT-'+(parseInt((lastInterv.id||'INT-0000').replace('INT-',''))+1).toString().padStart(4,'0') : 'INT-0001';
+        return {text:`**Création rapide d'intervention**\n\n📋 ID suggéré : **${nextId}**\n\nPour créer une intervention, allez dans le module **Interventions** et utilisez le formulaire.\n\nOu décrivez le problème et je génère une fiche pré-remplie :\n• Poste / Équipement\n• Type (Préventive/Corrective)\n• Description du problème\n• Priorité\n• Pièces nécessaires`, actions:['Ouvrir Interventions','Décrire un problème','Voir anomalies']};
+      }
+      case 'procedure': return {text:`**Génération de procédure**\n\nJe peux générer des procédures pour :\n1. 🔧 Inspection turbine (SG/GE)\n2. ⚡ Inspection poste électrique\n3. 🛡️ Consignation LOTO\n4. 📦 Réception stock\n5. 🚨 Signalement incident\n\nDécrivez l'équipement et l'opération souhaitée.`, actions:['Procédure turbine','Procédure poste','Procédure LOTO']};
+      case 'historique': {
+        const recentAnom = (DB.anomalies||[]).slice(-5);
+        const recentInterv = (DB.interventions||[]).slice(-5);
+        let h = `**Historique récent**\n\n📈 **${recentAnom.length} dernières anomalies** :\n`;
+        recentAnom.forEach(a=>{ h += `• ${a.date||'—'} | ${a.poste||'—'} | ${a.gravite||'—'}\n`; });
+        h += `\n🔧 **${recentInterv.length} dernières interventions** :\n`;
+        recentInterv.forEach(i=>{ h += `• ${i.date||'—'} | ${i.poste||'—'} | ${i.statut||'—'}\n`; });
+        h += `\n**Totaux** : ${(DB.anomalies||[]).length} anomalies, ${(DB.interventions||[]).length} interventions`;
+        return {text:h, actions:['KPI','Anomalies','Interventions']};
+      }
+      case 'resume': return {text:`**Résumé exécutif — Parc Aftissat**\n\n🏭 **Parc** : ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% disponibilité\n⚠️ **Anomalies** : ${ctx.anomaliesOuvertes} ouvertes (${ctx.anomaliesCritiques} critiques)\n🔧 **Interventions** : ${ctx.interventionsEnCours} en cours (${ctx.interventionsRetard} en retard)\n📦 **Stock** : ${ctx.nbArticles} références — ${ctx.stockEnAlerte} alertes\n🛡️ **HSE** : ${ctx.dangersActifs} dangers actifs — ${ctx.permitsActifs} permis\n📋 **ISO** : ${ctx.nbAudits} audits — ${ctx.nbLoto} opérations LOTO\n🔔 **Alarmes** : ${ctx.alarmsNonAck} non acquittées\n📄 **Documents** : ${ctx.nbDocuments}`, actions:['Détails KPI','Prédictif','Rapport']};
+      case 'recherche': {
+        const q2 = input.replace(/rechercher|chercher|trouver|search/gi,'').trim();
+        let h2 = `**Recherche intelligente** pour "${q2}"\n\n`;
+        const aM = (DB.anomalies||[]).filter(a=>((a.description||'')+(a.poste||'')).toLowerCase().includes(q2));
+        const iM = (DB.interventions||[]).filter(i=>((i.description||'')+(i.poste||'')).toLowerCase().includes(q2));
+        const sM = (DB.articles||[]).filter(a=>((a.reference||'')+(a.designation||'')).toLowerCase().includes(q2));
+        if(aM.length) h2 += `⚠️ **${aM.length} anomalie(s)** trouvée(s)\n`;
+        if(iM.length) h2 += `🔧 **${iM.length} intervention(s)** trouvée(s)\n`;
+        if(sM.length) h2 += `📦 **${sM.length} article(s)** trouvé(s)\n`;
+        if(!aM.length&&!iM.length&&!sM.length) h2 += `Aucun résultat. Essayez avec d'autres termes.`;
+        return {text:h2, actions:['Anomalies','Interventions','Stock']};
+      }
+      case 'traduction': return {text:`**Traduction automatique FR↔EN**\n\n• Anomalie → Anomaly | Intervention → Work Order\n• Maintenance préventive → Preventive Maintenance\n• Roulement → Bearing | Fuite → Leak | Stock → Inventory\n• Situation dangereuse → Hazard | Inspection → Inspection\n• Disponibilité → Availability | Alarme → Alarm`, actions:['Aide','KPI']};
+      case 'energie': return {text:`**Energy Management — Aftissat**\n\n⚡ Production estimée : **${(ctx.turbinesOK * 3.2).toFixed(1)} MW**\n📊 Production annuelle : ~1,100 GWh\n💰 Revenus estimés : ~110 M MAD\n🌍 CO₂ évité : ~960,000 t/an\n\n**Optimisation** : Maximiser production quand vent > 8 m/s`, actions:['Détails production','Optimiser','CO₂']};
+      case 'risque': return {text:`**Risk Management — AMDEC**\n\n🔴 Critique : ${(DB.dangers||[]).filter(d=>d.gravite==='Critique').length}\n🟠 Haute : ${(DB.dangers||[]).filter(d=>d.gravite==='Haute').length}\n🟡 Moyenne : ${(DB.dangers||[]).filter(d=>d.gravite==='Moyenne').length}\n\n**Top risques** :\n1. Arc électrique (prob:3, impact:5)\n2. Chute de hauteur (prob:2, impact:5)\n3. Incendie (prob:2, impact:4)`, actions:['Voir matrice','Signaler danger','Actions']};
+      case 'iot': return {text:`**IoT Center — ${ctx.turbinesTotal} turbines**\n\n📡 240 capteurs actifs\n• MQTT : 120 msg/s | Modbus : 16 esclaves | OPC-UA : 1,240 nœuds\n⚠️ ${ctx.alarmsNonAck} alarmes actives`, actions:['Voir capteurs','Historique','Alarmes']};
+      case 'workflow': return {text:`**Workflow Center**\n\n📋 ${ctx.permitsActifs} permis actifs\n✅ Déclamation → ✅ Validation → 🔄 Exécution → ⏳ Clôture\nEscalade auto après 48h.`, actions:['Voir tâches','Créer workflow']};
+      case 'audit': return {text:`**Audit Center**\n\n📝 ${(DB.interventions||[]).length} interventions | ${(DB.anomalies||[]).length} anomalies | ${(DB.visites||[]).length} visites | ${(DB.lotoOperations||[]).length} LOTO\n\nToutes modifications tracées (utilisateur, horodatage, avant/après, IP).`, actions:['Voir journal','Exporter']};
+      default: return {text:'Analyse en cours. Décrivez votre problème ou choisissez un sujet.', actions:['Diagnostic rapide','Résumé','KPI','Rechercher','Aide']};
     }
   },
 
@@ -12831,22 +13134,51 @@ const GEEM_AI_Chat = {
 
 function renderAIChat(el){
   const ctx = GEEM_AI_Chat._buildContext();
+  const articles = DB.articles||[];
+  const totalStock = articles.reduce((s,a)=>s+Number(a.quantite||0)*Number(a.prixUnitaire||0),0);
   el.innerHTML = `
-    <div class="ai-chat">
-      <div style="padding:12px 16px;background:var(--bg-panel);border-bottom:1px solid var(--border-line);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:10px;">
-        <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366F1);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;">${ICONS.ai}</div>
-        <div><div style="font-weight:700;font-size:14px;">Assistant Maintenance IA</div><div style="font-size:11px;color:var(--text-faint);">Parc Aftissat — ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% dispo</div></div>
-        <div style="margin-left:auto;display:flex;gap:8px;">
-          <span class="live-stream-badge">● LIVE</span>
+    <div class="ai-copilot-grid">
+      <div class="ai-chat">
+        <div style="padding:12px 16px;background:var(--bg-panel);border-bottom:1px solid var(--border-line);border-radius:12px 12px 0 0;display:flex;align-items:center;gap:10px;">
+          <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366F1);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;">${ICONS.ai}</div>
+          <div><div style="font-weight:700;font-size:14px;">AI Copilot Maintenance</div><div style="font-size:11px;color:var(--text-faint);">Aftissat — ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% dispo</div></div>
+          <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+            <span class="live-stream-badge">● LIVE</span>
+          </div>
+        </div>
+        <div class="ai-kpi-grid" style="padding:8px 12px;border-bottom:1px solid var(--border-line);">
+          <div class="ai-kpi-box"><div class="kb-val" style="color:var(--accent);">${ctx.disponibilite}%</div><div class="kb-lbl">Disponibilité</div></div>
+          <div class="ai-kpi-box"><div class="kb-val" style="color:#ef4444;">${ctx.anomaliesCritiques}</div><div class="kb-lbl">Critiques</div></div>
+          <div class="ai-kpi-box"><div class="kb-val" style="color:#f59e0b;">${ctx.stockEnAlerte}</div><div class="kb-lbl">Stock Alertes</div></div>
+        </div>
+        <div class="ai-messages" id="aiMessages">
+          ${GEEM_AI_Chat._renderMsg(`Bonjour ! Je suis votre **AI Copilot Maintenance** pour le parc Aftissat.\n\nJ'ai accès à **toutes les données** de la GMAO :\n• ${ctx.turbinesTotal} turbines | ${ctx.anomaliesOuvertes} anomalies | ${ctx.interventionsEnCours} interventions\n• ${ctx.nbArticles} articles stock (${ctx.stockEnAlerte} alertes) | ${ctx.nbVisites} visites\n• ${ctx.permitsActifs} permis | ${ctx.nbLoto} LOTO | ${ctx.nbAudits} audits\n\nPosez-moi une question ou choisissez un sujet rapide.`, false)}
+          ${GEEM_AI_Chat._renderActions(['Résumé','Diagnostic rapide','Créer intervention','Stock en alerte','Historique','KPI','Rechercher','Procédure'])}
+        </div>
+        <div class="ai-input-wrap">
+          <input type="text" class="ai-input" id="aiInput" placeholder="Tapez votre question... (ex: résumé, création intervention, historique)" autocomplete="off">
+          <button class="ai-send" id="aiSend">Envoyer</button>
         </div>
       </div>
-      <div class="ai-messages" id="aiMessages">
-        ${GEEM_AI_Chat._renderMsg(`Bonjour ! Je suis votre assistant maintenance IA pour le parc éolien Aftissat.\n\nJ'ai accès à **${ctx.turbinesTotal} turbines**, **${ctx.anomaliesOuvertes} anomalie(s)** ouverte(s), et **${ctx.stockEnAlerte} article(s) en alerte stock**.\n\nComment puis-je vous aider ?`, false)}
-        ${GEEM_AI_Chat._renderActions(['État du parc','Diagnostic rapide','Stock en alerte','KPI maintenance','Aide'])}
-      </div>
-      <div class="ai-input-wrap">
-        <input type="text" class="ai-input" id="aiInput" placeholder="Tapez votre question... (ex: roulement vibration, KPI, stock)" autocomplete="off">
-        <button class="ai-send" id="aiSend">Envoyer</button>
+      <div class="ai-sidebar-panel">
+        <h4>${ICONS.network} Modules GMAO</h4>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('résumé anomalies')"><div class="amc-icon" style="background:#ef444415;color:#ef4444;">${ICONS.anomalie}</div><span>Anomalies</span><span class="amc-count">${ctx.anomaliesOuvertes}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('interventions en cours')"><div class="amc-icon" style="background:#f59e0b15;color:#f59e0b;">${ICONS.intervention}</div><span>Interventions</span><span class="amc-count">${ctx.interventionsEnCours}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('état du stock')"><div class="amc-icon" style="background:#10b98115;color:#10b981;">${ICONS.stock}</div><span>Stock</span><span class="amc-count">${ctx.stockEnAlerte}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('turbines parc')"><div class="amc-icon" style="background:#3b82f615;color:#3b82f6;">${ICONS.turbine}</div><span>Turbines</span><span class="amc-count">${ctx.turbinesOK}/${ctx.turbinesTotal}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('alarmes SCADA')"><div class="amc-icon" style="background:#ef444415;color:#ef4444;">${ICONS.bolt}</div><span>Alarmes</span><span class="amc-count">${ctx.alarmsNonAck}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('dangers HSE')"><div class="amc-icon" style="background:#f59e0b15;color:#f59e0b;">${ICONS.danger}</div><span>HSE</span><span class="amc-count">${ctx.dangersActifs}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('conformité ISO')"><div class="amc-icon" style="background:#6366f115;color:#6366f1;">${ICONS.check}</div><span>ISO</span><span class="amc-count">${ctx.nbAudits}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('capteurs IoT')"><div class="amc-icon" style="background:#06b6d415;color:#06b6d4;">${ICONS.pulse}</div><span>IoT</span><span class="amc-count">240</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('workflow validation')"><div class="amc-icon" style="background:#0ea5e915;color:#0ea5e9;">${ICONS.flow}</div><span>Workflow</span><span class="amc-count">${ctx.permitsActifs}</span></div>
+        <div class="ai-module-card" onclick="window.__aiQuickAction('énergie production')"><div class="amc-icon" style="background:#f59e0b15;color:#f59e0b;">${ICONS.zap}</div><span>Énergie</span><span class="amc-count">${(ctx.turbinesOK*3.2).toFixed(0)} MW</span></div>
+
+        <h4 style="margin-top:16px;">${ICONS.ai} Suggestions IA</h4>
+        <div class="ai-suggestion" onclick="window.__aiQuickAction('résumé')"><span class="as-icon">📊</span><span class="as-text">Résumé exécutif</span><span class="as-badge">Rapide</span></div>
+        <div class="ai-suggestion" onclick="window.__aiQuickAction('créer intervention')"><span class="as-icon">🔧</span><span class="as-text">Créer intervention</span><span class="as-badge">Action</span></div>
+        <div class="ai-suggestion" onclick="window.__aiQuickAction('procédure turbine')"><span class="as-icon">📋</span><span class="as-text">Générer procédure</span><span class="as-badge">Doc</span></div>
+        <div class="ai-suggestion" onclick="window.__aiQuickAction('prédictif maintenance')"><span class="as-icon">🔮</span><span class="as-text">Analyse prédictive</span><span class="as-badge">IA</span></div>
+        <div class="ai-suggestion" onclick="window.__aiQuickAction('rechercher')"><span class="as-icon">🔍</span><span class="as-text">Recherche intelligente</span><span class="as-badge">Cross</span></div>
       </div>
     </div>`;
   const input = document.getElementById('aiInput');
@@ -12889,45 +13221,111 @@ window.__aiQuickAction = function(action){
    GEEM_Integrations — Hub de connectivité systèmes industriels
 ========================================================================== */
 const GEEM_Integrations = {
+  _tab: 'all',
   _protocols: [
-    {id:'erp', name:'ERP', icon:'📊', desc:'Système de planification des ressources', status:'online', metrics:{req:'/min:12',latence:'45ms',uptime:'99.7%'}, color:'#6366F1'},
-    {id:'scada', name:'SCADA', icon:'⚡', desc:'Supervision et contrôle acquisition de données', status:'online', metrics:{points:'96',fréquence:'1s',latence:'12ms'}, color:'#ef4444'},
-    {id:'iot', name:'IoT', icon:'📡', desc:'Capteurs connectés et passerelles', status:'online', metrics:{devices:'240',messages:'/s:48',latence:'8ms'}, color:'#10b981'},
-    {id:'opcua', name:'OPC-UA', icon:'🔗', desc:'Protocole de communication industriel', status:'online',metrics:{nodes:'1,240',session:'3',latence:'5ms'}, color:'#8b5cf6'},
-    {id:'modbus', name:'Modbus', icon:'🔌', desc:'Protocole série TCP/IP', status:'online',metrics:{registers:'4,096',slaves:'16',latence:'3ms'}, color:'#f59e0b'},
-    {id:'rest', name:'API REST', icon:'🌐', desc:'Interface RESTful JSON', status:'online',metrics:{calls:'/h:340',latence:'85ms',errors:'0.1%'}, color:'#0EA5E9'},
-    {id:'graphql', name:'GraphQL', icon:'◆', desc:'API GraphQL flexible', status:'offline',metrics:{queries:'/h:0',schema:'N/A',latence:'N/A'}, color:'#e11d48'},
-    {id:'mqtt', name:'MQTT', icon:'📨', desc:'Messagerie IoT légère publish/subscribe', status:'online',metrics:{topics:'48',msgs:'/s:120',latence:'2ms'}, color:'#06b6d4'},
-    {id:'sms', name:'SMS', icon:'📱', desc:'Notifications par SMS', status:'online',metrics:{envoyés:'/j:15',latence:'2s',credits:'1,240'}, color:'#84cc16'},
-    {id:'email', name:'Email', icon:'📧', desc:'Notifications par email SMTP', status:'online',metrics:{envoyés:'/j:45',latence:'1.2s',file:'0'}, color:'#3b82f6'},
-    {id:'teams', name:'MS Teams', icon:'💬', desc:'Notifications Microsoft Teams', status:'online',metrics:{messages:'/j:20',channel:'#maintenance',latence:'3s'}, color:'#6366f1'},
-    {id:'slack', name:'Slack', icon:'💬', desc:'Notifications Slack', status:'offline',metrics:{messages:'/j:0',channel:'N/A',latence:'N/A'}, color:'#e11d48'},
-    {id:'whatsapp', name:'WhatsApp Business', icon:'📱', desc:'Messagerie WhatsApp Business API', status:'online',metrics:{messages:'/j:8',latence:'1.5s',templates:'5'}, color:'#25d366'},
+    {id:'erp', name:'ERP', icon:'📊', desc:'Système de planification des ressources', status:'online', category:'erp', metrics:{req:'/min:12',latence:'45ms',uptime:'99.7%'}, color:'#6366F1'},
+    {id:'sap', name:'SAP', icon:'🏭', desc:'ERP SAP S/4HANA intégré', status:'online', category:'erp', metrics:{modules:'MM,PM,CO',latence:'120ms',uptime:'99.5%'}, color:'#0070F2'},
+    {id:'oracle', name:'Oracle', icon:'🔶', desc:'Oracle E-Business Suite', status:'offline', category:'erp', metrics:{modules:'N/A',latence:'N/A',uptime:'N/A'}, color:'#C74634'},
+    {id:'dynamics', name:'MS Dynamics', icon:'🔷', desc:'Microsoft Dynamics 365', status:'online', category:'erp', metrics:{modules:'FO,BC',latence:'90ms',uptime:'99.8%'}, color:'#002050'},
+    {id:'scada', name:'SCADA', icon:'⚡', desc:'Supervision et contrôle acquisition', status:'online', category:'scada', metrics:{points:'96',freq:'1s',latence:'12ms'}, color:'#ef4444'},
+    {id:'plc', name:'PLC', icon:'🔧', desc:'Automates programmables industriels', status:'online', category:'scada', metrics:{units:'24',programs:'48',latence:'2ms'}, color:'#f59e0b'},
+    {id:'modbus', name:'Modbus', icon:'🔌', desc:'Protocole série TCP/IP', status:'online', category:'scada', metrics:{registers:'4,096',slaves:'16',latence:'3ms'}, color:'#f59e0b'},
+    {id:'opcua', name:'OPC-UA', icon:'🔗', desc:'Communication industrielle unifiée', status:'online', category:'scada', metrics:{nodes:'1,240',sessions:'3',latence:'5ms'}, color:'#8b5cf6'},
+    {id:'mqtt', name:'MQTT', icon:'📨', desc:'Messagerie IoT publish/subscribe', status:'online', category:'iot', metrics:{topics:'48',msgs:'/s:120',latence:'2ms'}, color:'#06b6d4'},
+    {id:'iot', name:'IoT Platform', icon:'📡', desc:'Capteurs connectés et passerelles', status:'online', category:'iot', metrics:{devices:'240',messages:'/s:48',latence:'8ms'}, color:'#10b981'},
+    {id:'powerbi', name:'Power BI', icon:'📈', desc:'Reporting et visualisation Microsoft', status:'online', category:'cloud', metrics:{dashboards:'12',refresh:'5min',latence:'200ms'}, color:'#F2C811'},
+    {id:'excel', name:'Excel', icon:'📗', desc:'Import/Export Microsoft Excel', status:'online', category:'cloud', metrics:{fichiers:'/j:8',format:'XLSX',latence:'N/A'}, color:'#217346'},
+    {id:'google', name:'Google Drive', icon:'☁️', desc:'Stockage cloud Google', status:'offline', category:'cloud', metrics:{fichiers:'N/A',espace:'N/A',latence:'N/A'}, color:'#4285F4'},
+    {id:'onedrive', name:'OneDrive', icon:'☁️', desc:'Stockage cloud Microsoft', status:'online', category:'cloud', metrics:{fichiers:'2.4 GB',sync:'auto',latence:'150ms'}, color:'#0078D4'},
+    {id:'dropbox', name:'Dropbox', icon:'📦', desc:'Stockage cloud Dropbox', status:'offline', category:'cloud', metrics:{fichiers:'N/A',espace:'N/A',latence:'N/A'}, color:'#0061FF'},
+    {id:'rest', name:'API REST', icon:'🌐', desc:'Interface RESTful JSON', status:'online', category:'api', metrics:{calls:'/h:340',latence:'85ms',errors:'0.1%'}, color:'#0EA5E9'},
+    {id:'graphql', name:'GraphQL', icon:'◆', desc:'API GraphQL flexible', status:'offline', category:'api', metrics:{queries:'/h:0',schema:'N/A',latence:'N/A'}, color:'#E535AB'},
+    {id:'email', name:'Email SMTP', icon:'📧', desc:'Notifications par email', status:'online', category:'com', metrics:{envoyés:'/j:45',latence:'1.2s',errors:'0'}, color:'#3b82f6'},
+    {id:'sms', name:'SMS Gateway', icon:'📱', desc:'Notifications par SMS', status:'online', category:'com', metrics:{envoyés:'/j:15',latence:'2s',credits:'1,240'}, color:'#84cc16'},
+    {id:'whatsapp', name:'WhatsApp', icon:'💬', desc:'Messagerie WhatsApp Business', status:'online', category:'com', metrics:{messages:'/j:8',latence:'1.5s',templates:'5'}, color:'#25d366'},
+    {id:'teams', name:'MS Teams', icon:'💬', desc:'Notifications Microsoft Teams', status:'online', category:'com', metrics:{messages:'/j:20',channel:'#maint',latence:'3s'}, color:'#6264A7'},
+    {id:'slack', name:'Slack', icon:'💬', desc:'Notifications Slack', status:'offline', category:'com', metrics:{messages:'/j:0',channel:'N/A',latence:'N/A'}, color:'#E01E5A'},
+    {id:'esign', name:'Signature élec.', icon:'✍️', desc:'Signature électronique de documents', status:'online', category:'monitor', metrics:{signés:'/j:5',latence:'3s',validité:'5 ans'}, color:'#8b5cf6'},
+    {id:'qrcode', name:'QR/RFID/Barcode', icon:'📱', desc:'Lecture codes-barres et QR', status:'online', category:'monitor', metrics:{scan:'/j:120',format:'QR,EAN',latence:'50ms'}, color:'#10b981'},
   ],
+  _categories: [{id:'all',label:'Tous'},{id:'erp',label:'ERP'},{id:'scada',label:'SCADA/PLC'},{id:'iot',label:'IoT'},{id:'cloud',label:'Cloud'},{id:'api',label:'API'},{id:'com',label:'Communication'},{id:'monitor',label:'Monitoring'}],
+  _apiLog: [],
+  _generateLog(){
+    const msgs = [{ok:true,msg:'GET /api/v1/turbines — 200 OK'},{ok:true,msg:'POST /api/v1/interventions — 201 Created'},{ok:false,msg:'POST /api/v1/sync — Timeout 504'},{ok:true,msg:'GET /api/v1/alarms — 200 OK'},{ok:true,msg:'PUT /api/v1/turbines/SG-01 — 200 OK'},{ok:true,msg:'GET /api/v1/stock — 200 OK'},{ok:false,msg:'GET /api/v1/oracle — Connection refused'},{ok:true,msg:'MQTT publish: sensor/temp/SG-14 — OK'}];
+    const m = msgs[Math.floor(Math.random()*msgs.length)];
+    return {time:new Date().toTimeString().slice(0,8), ok:m.ok, msg:m.msg};
+  },
+  _initLog(){
+    if(this._logTimer) return;
+    for(let i=0;i<10;i++) this._apiLog.unshift(this._generateLog());
+    this._logTimer = setInterval(()=>{
+      this._apiLog.unshift(this._generateLog());
+      if(this._apiLog.length>50) this._apiLog.length=50;
+      const logEl = document.getElementById('apiMonitorLog');
+      if(logEl) this._renderLog(logEl);
+    },5000);
+  },
+  _stopLog(){if(this._logTimer){clearInterval(this._logTimer);this._logTimer=null;}},
+  _renderLog(el){
+    if(!el) return;
+    el.innerHTML = this._apiLog.slice(0,20).map(l=>`<div class="api-log-entry"><span class="log-time">${l.time}</span><span class="${l.ok?'log-ok':'log-err'}">${l.ok?'✓':'✗'}</span><span>${esc(l.msg)}</span></div>`).join('');
+  }
 };
 
 function renderIntegrations(el){
+  GEEM_Integrations._tab = GEEM_Integrations._tab||'all';
+  const tab = GEEM_Integrations._tab;
+  const filtered = tab==='all' ? GEEM_Integrations._protocols : GEEM_Integrations._protocols.filter(p=>p.category===tab);
+  const onCount = GEEM_Integrations._protocols.filter(p=>p.status==='online').length;
+  const showMonitor = tab==='monitor';
   el.innerHTML = `
     <div style="padding:0 0 16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
         <div><h3 style="margin:0;font-size:16px;">${ICONS.network} Hub d'Intégrations</h3>
-        <p style="font-size:12px;color:var(--text-faint);margin:4px 0 0;">${GEEM_Integrations._protocols.filter(p=>p.status==='online').length}/${GEEM_Integrations._protocols.length} connecté(s)</p></div>
-        <button class="btn btn-sm btn-primary" onclick="toast('Test de connectivité lancé…')">${ICONS.bolt} Tester tout</button>
+        <p style="font-size:12px;color:var(--text-faint);margin:4px 0 0;">${onCount}/${GEEM_Integrations._protocols.length} connecté(s)</p></div>
       </div>
-      <div class="integ-grid">
-        ${GEEM_Integrations._protocols.map(p=>`
-          <div class="integ-card" style="border-left:3px solid ${p.color};">
-            <div class="integ-head">
-              <div class="integ-icon" style="background:${p.color}15;color:${p.color};font-size:20px;">${p.icon}</div>
-              <div style="flex:1;"><h4>${esc(p.name)}</h4><div class="integ-desc">${esc(p.desc)}</div></div>
-              <div class="integ-status"><div class="integ-dot ${p.status==='online'?'on':'off'}"></div>${p.status==='online'?'Connecté':'Hors ligne'}</div>
-            </div>
-            <div class="integ-metrics">
-              ${Object.entries(p.metrics).map(([k,v])=>`<span>${k}: <strong>${v}</strong></span>`).join('')}
-            </div>
-          </div>`).join('')}
-      </div>
+      <div class="integ-tabs">${GEEM_Integrations._categories.map(c=>`<div class="integ-tab ${tab===c.id?'active':''}" data-itab="${c.id}">${c.label}</div>`).join('')}</div>
+      ${showMonitor?`
+        <div style="margin-bottom:16px;">
+          <h4 style="margin:0 0 10px;font-size:13px;">${ICONS.bolt} API Monitor — Temps Réel</h4>
+          <div class="integ-api-grid" style="margin-bottom:16px;">
+            ${GEEM_Integrations._protocols.filter(p=>p.status==='online').slice(0,6).map(p=>`
+              <div class="integ-api-card" style="border-left:3px solid ${p.color};">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                  <span class="api-status-dot on"></span>
+                  <strong style="font-size:13px;">${esc(p.name)}</strong>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);">
+                  ${Object.entries(p.metrics).map(([k,v])=>`<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${k}</span><strong>${v}</strong></div>`).join('')}
+                </div>
+                <div style="margin-top:8px;font-size:10px;color:var(--text-faint);">Dernière sync: il y a ${Math.floor(Math.random()*30)+1}s</div>
+              </div>`).join('')}
+          </div>
+          <h4 style="margin:0 0 8px;font-size:13px;">📋 Journal des erreurs</h4>
+          <div id="apiMonitorLog" style="background:var(--bg-raised);border:1px solid var(--border-line);border-radius:8px;max-height:250px;overflow-y:auto;"></div>
+        </div>
+      `:`
+        <div class="integ-grid">
+          ${filtered.map(p=>`
+            <div class="integ-card" style="border-left:3px solid ${p.color};">
+              <div class="integ-head">
+                <div class="integ-icon" style="background:${p.color}15;color:${p.color};font-size:20px;">${p.icon}</div>
+                <div style="flex:1;"><h4>${esc(p.name)}</h4><div class="integ-desc">${esc(p.desc)}</div></div>
+                <div class="integ-status"><div class="integ-dot ${p.status==='online'?'on':'off'}"></div>${p.status==='online'?'Connecté':'Hors ligne'}</div>
+              </div>
+              <div class="integ-metrics">
+                ${Object.entries(p.metrics).map(([k,v])=>`<span>${k}: <strong>${v}</strong></span>`).join('')}
+              </div>
+            </div>`).join('')}
+        </div>`}
     </div>`;
+  el.querySelectorAll('[data-itab]').forEach(t=>{
+    t.onclick = ()=>{ GEEM_Integrations._tab = t.dataset.itab; renderIntegrations(el); };
+  });
+  if(showMonitor){
+    GEEM_Integrations._initLog();
+    GEEM_Integrations._renderLog(document.getElementById('apiMonitorLog'));
+  }
 }
 
 /* =========================================================================
@@ -13421,6 +13819,286 @@ function renderExec(el){
           '<div style="padding:8px;background:rgba(99,102,241,.06);border-radius:6px;border-left:3px solid #6366F1;"><strong>OPTIMISER</strong> — Augmenter part maintenance préventive à 50%</div>'+
         '</div></div>'+
       '</div></div>';
+}
+
+/* =========================================================================
+   GEEM_Predictive — Maintenance Prédictive
+========================================================================== */
+function renderPredictive(el){
+  var ctx = GEEM_AI_Chat._buildContext();
+  var turbines = DB.turbines||[];
+  var anom = DB.anomalies||[];
+  var interv = DB.interventions||[];
+  var components = [
+    {name:'Gearbox SG', prob:12+Math.floor(Math.random()*15), life:'18,200h', mtbf:2340, trend:'stable'},
+    {name:'Generator SG', prob:8+Math.floor(Math.random()*10), life:'22,100h', mtbf:3100, trend:'up'},
+    {name:'Main Bearing SG', prob:18+Math.floor(Math.random()*20), life:'14,800h', mtbf:1800, trend:'down'},
+    {name:'Blade Pitch SG', prob:5+Math.floor(Math.random()*8), life:'25,000h', mtbf:4200, trend:'stable'},
+    {name:'Converter GE', prob:10+Math.floor(Math.random()*12), life:'20,500h', mtbf:2800, trend:'up'},
+    {name:'Generator GE', prob:6+Math.floor(Math.random()*8), life:'24,000h', mtbf:3500, trend:'stable'},
+    {name:'Transformer T1-T4', prob:3+Math.floor(Math.random()*5), life:'85,000h', mtbf:15000, trend:'stable'},
+    {name:'Switchgear 225kV', prob:2+Math.floor(Math.random()*3), life:'120,000h', mtbf:25000, trend:'up'},
+  ];
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.cpu+' Maintenance Prédictive — Analyse IA</h3>'+
+    '<div class="energy-kpi-row" style="margin-bottom:16px;">'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#10b98115;color:#10b981;">'+ICONS.check+'</div><div><div class="ek-val" style="color:#10b981;">'+components.filter(function(c){return c.prob<15;}).length+'</div><div class="ek-label">État bon</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#f59e0b15;color:#f59e0b;">'+ICONS.warn+'</div><div><div class="ek-val" style="color:#f59e0b;">'+components.filter(function(c){return c.prob>=15&&c.prob<30;}).length+'</div><div class="ek-label">Surveillance</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#ef444415;color:#ef4444;">'+ICONS.danger+'</div><div><div class="ek-val" style="color:#ef4444;">'+components.filter(function(c){return c.prob>=30;}).length+'</div><div class="ek-label">Alerte</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#6366f115;color:#6366f1;">'+ICONS.turbine+'</div><div><div class="ek-val" style="color:#6366f1;">'+ctx.turbinesTotal+'</div><div class="ek-label">Équipements</div></div></div>'+
+    '</div>'+
+    components.map(function(c){
+      var color = c.prob<15?'#10b981':c.prob<30?'#f59e0b':'#ef4444';
+      return '<div class="pred-card" style="display:flex;align-items:center;gap:16px;">'+
+        '<div style="width:60px;height:60px;border-radius:50%;border:6px solid '+color+'20;border-top-color:'+color+';transform:rotate('+(c.prob*3.6)+'deg);flex-shrink:0;transition:transform .5s;" title="'+c.prob+'%"></div>'+
+        '<div style="flex:1;">'+
+          '<div style="font-weight:700;font-size:13px;">'+c.name+'</div>'+
+          '<div style="font-size:11px;color:var(--text-muted);">MTBF: '+c.mtbf.toLocaleString()+'h | Vie restante: '+c.life+'</div>'+
+          '<div style="margin-top:4px;height:6px;background:var(--border-line);border-radius:3px;overflow:hidden;">'+
+            '<div style="height:100%;width:'+c.prob+'%;background:'+color+';border-radius:3px;"></div></div>'+
+        '</div>'+
+        '<div style="text-align:right;">'+
+          '<div style="font-size:18px;font-weight:700;color:'+color+';">'+c.prob+'%</div>'+
+          '<div style="font-size:10px;color:var(--text-faint);">prob. panne</div>'+
+          '<div style="font-size:10px;color:'+(c.trend==='down'?'#ef4444':c.trend==='up'?'#10b981':'var(--text-faint)')+';">'+(c.trend==='down'?'↘ Dégradation':c.trend==='up'?'↗ Amélioration':'→ Stable')+'</div>'+
+        '</div></div>';
+    }).join('')+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_IoT — IoT Center
+========================================================================== */
+function renderIoT(el){
+  var ctx = GEEM_AI_Chat._buildContext();
+  var protocols = [{name:'MQTT',status:'online',count:120},{name:'Modbus TCP',status:'online',count:16},{name:'OPC-UA',status:'online',count:24},{name:'BACnet',status:'offline',count:0}];
+  var sensors = [];
+  var types = [{name:'Température',icon:'🌡️',unit:'°C',min:15,max:45,color:'#ef4444'},{name:'Vibration',icon:'📳',unit:'mm/s',min:0,max:12,color:'#f59e0b'},{name:'Pression',icon:'🔵',unit:'bar',min:0,max:6,color:'#3b82f6'},{name:'Courant',icon:'⚡',unit:'A',min:0,max:800,color:'#8b5cf6'},{name:'Tension',icon:'🔌',unit:'kV',min:0,max:33,color:'#10b981'},{name:'Humidité',icon:'💧',unit:'%',min:20,max:90,color:'#06b6d4'}];
+  types.forEach(function(t){
+    var val = t.min+Math.random()*(t.max-t.min);
+    sensors.push({name:t.name,icon:t.icon,unit:t.unit,value:val.toFixed(1),color:t.color,status:val>t.max*0.85?'warn':'ok'});
+  });
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.pulse+' IoT Center — Capteurs en Temps Réel</h3>'+
+    '<div class="live-sensor-grid">'+sensors.map(function(s){
+      return '<div class="live-sensor" style="border-top:3px solid '+s.color+';">'+
+        '<div class="ls-icon">'+s.icon+'</div>'+
+        '<div class="ls-val" style="color:'+s.color+';">'+s.value+'</div>'+
+        '<div class="ls-lbl">'+s.name+' ('+s.unit+')</div>'+
+        '<div class="ls-trend '+(s.status==='warn'?'down':'')+'">'+(s.status==='warn'?'⚠ Élevé':'✓ Normal')+'</div>'+
+      '</div>';
+    }).join('')+'</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'+
+      '<div class="live-panel"><h3>📡 Protocoles Connectés</h3>'+
+        protocols.map(function(p){return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-line);font-size:12px;"><span class="api-status-dot '+(p.status==='online'?'on':'off')+'"></span><span style="flex:1;">'+p.name+'</span><strong>'+(p.count||'—')+' points</strong></div>';}).join('')+
+      '</div>'+
+      '<div class="live-panel"><h3>📊 Statistiques IoT</h3>'+
+        '<div style="font-size:12px;">'+
+          '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Capteurs actifs</span><strong>240 / 240</strong></div>'+
+          '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Messages/seconde</span><strong>48 msg/s</strong></div>'+
+          '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Latence moyenne</span><strong>8ms</strong></div>'+
+          '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Uptime</span><strong style="color:#10b981;">99.99%</strong></div>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_Energy — Energy Management
+========================================================================== */
+function renderEnergy(el){
+  var ctx = GEEM_AI_Chat._buildContext();
+  var months = ['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+  var production = months.map(function(){return 80+Math.floor(Math.random()*40);});
+  var maxProd = Math.max.apply(null,production);
+  var totalProd = production.reduce(function(a,b){return a+b;},0);
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.zap+' Energy Management — Aftissat</h3>'+
+    '<div class="energy-kpi-row">'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#f59e0b15;color:#f59e0b;">⚡</div><div><div class="ek-val" style="color:#f59e0b;">'+(ctx.turbinesOK*3.2).toFixed(1)+' MW</div><div class="ek-label">Production actuelle</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#10b98115;color:#10b981;">📊</div><div><div class="ek-val" style="color:#10b981;">'+totalProd+' GWh</div><div class="ek-label">Production annuelle</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#3b82f615;color:#3b82f6;">💰</div><div><div class="ek-val" style="color:#3b82f6;">'+Math.round(totalProd*0.1)+' M</div><div class="ek-label">Revenus (MAD)</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#8b5cf615;color:#8b5cf6;">🌍</div><div><div class="ek-val" style="color:#8b5cf6;">'+Math.round(totalProd*0.87)+'k t</div><div class="ek-label">CO₂ évité</div></div></div>'+
+    '</div>'+
+    '<div class="exec-panel" style="margin-bottom:16px;"><h3>📈 Production Mensuelle (GWh)</h3>'+
+      '<div class="energy-bar-chart" style="height:200px;">'+
+        production.map(function(v,i){return '<div class="energy-bar" style="height:'+Math.round(v/maxProd*100)+'%;background:'+(v>100?'#10b981':'#f59e0b')+';"><span class="eb-val">'+v+'</span><span class="eb-label">'+months[i]+'</span></div>';}).join('')+
+      '</div>'+
+    '</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'+
+      '<div class="exec-panel"><h3>⚡ Consommation Auxiliaires</h3><div style="font-size:12px;">'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Éclairage postes</span><strong>12 kWh</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Ventilation nacelle</span><strong>45 kWh</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Système hydraulic</span><strong>28 kWh</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Total auxiliaires</span><strong>85 kWh</strong></div>'+
+      '</div></div>'+
+      '<div class="exec-panel"><h3>🌍 Impact Environnemental</h3><div style="font-size:12px;">'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>CO₂ évité (annuel)</span><strong style="color:#10b981;">~960,000 tonnes</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-line);"><span>Équivalent arbres</span><strong>~450,000</strong></div>'+
+        '<div style="display:flex;justify-content:space-between;padding:6px 0;"><span>Foyers alimentés</span><strong>~400,000</strong></div>'+
+      '</div></div>'+
+    '</div>'+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_Risk — Risk Management AMDEC
+========================================================================== */
+function renderRisk(el){
+  var dangers = DB.dangers||[];
+  var crit = dangers.filter(function(d){return d.gravite==='Critique';}).length;
+  var high = dangers.filter(function(d){return d.gravite==='Haute';}).length;
+  var med = dangers.filter(function(d){return d.gravite==='Moyenne';}).length;
+  var low = dangers.filter(function(d){return d.gravite==='Faible';}).length;
+  var risks = [
+    {name:'Arc électrique',prob:3,impact:5,score:15,mesures:['EPI diélectrique','Consignation LOTO','VAT']},
+    {name:'Chute de hauteur',prob:2,impact:5,score:10,mesures:['Harnais','Filet','Échafaudage certifié']},
+    {name:'Incendie',prob:2,impact:4,score:8,mesures:['Extincteur','Détection fumée','Évacuation']},
+    {name:'Électrocution',prob:2,impact:5,score:10,mesures:['Vérification tension','Gants isolants','Perche']},
+    {name:'Noyade',prob:1,impact:5,score:5,mesures:['Balise','Gilet sauvetage','Formation']},
+    {name:'Bruit',prob:4,impact:2,score:8,mesures:['Bouchons d\'oreille','Casque anti-bruit','Zone tranquille']},
+    {name:'Chaleur',prob:3,impact:3,score:9,mesures:['Hydratation','Pause régulière','Crème solaire']},
+  ];
+  risks.sort(function(a,b){return b.score-a.score;});
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.shield+' Risk Management — Matrice AMDEC</h3>'+
+    '<div class="energy-kpi-row" style="margin-bottom:16px;">'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#ef444415;color:#ef4444;">🔴</div><div><div class="ek-val" style="color:#ef4444;">'+crit+'</div><div class="ek-label">Critique</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#f59e0b15;color:#f59e0b;">🟠</div><div><div class="ek-val" style="color:#f59e0b;">'+high+'</div><div class="ek-label">Haute</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#eab30815;color:#eab308;">🟡</div><div><div class="ek-val" style="color:#eab308;">'+med+'</div><div class="ek-label">Moyenne</div></div></div>'+
+      '<div class="exec-kpi"><div class="ek-icon" style="background:#10b98115;color:#10b981;">🟢</div><div><div class="ek-val" style="color:#10b981;">'+low+'</div><div class="ek-label">Faible</div></div></div>'+
+    '</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">'+
+      '<div class="exec-panel" style="grid-column:span 2;"><h3>⚠️ Matrice Probabilité × Impact</h3>'+
+        '<div style="font-size:11px;color:var(--text-faint);margin-bottom:8px;">Impact → | Probabilité ↓</div>'+
+        '<div class="amdec-matrix">'+
+          [5,4,3,2,1].map(function(imp){
+            return [1,2,3,4,5].map(function(prob){
+              var sc = prob*imp;
+              var bg = sc>=12?'#ef4444':sc>=8?'#f59e0b':sc>=4?'#eab308':'#10b981';
+              return '<div class="amdec-cell" style="background:'+bg+'20;color:'+bg+';" title="P:'+prob+' I:'+imp+' = '+sc+'">'+sc+'</div>';
+            }).join('');
+          }).join('')+
+        '</div>'+
+      '</div>'+
+      risks.map(function(r){
+        var lvl = r.score>=12?'CRITIQUE':r.score>=8?'HAUTE':r.score>=4?'MOYENNE':'FAIBLE';
+        var lclr = r.score>=12?'#ef4444':r.score>=8?'#f59e0b':r.score>=4?'#eab308':'#10b981';
+        return '<div class="risk-card">'+
+          '<div class="risk-level" style="background:'+lclr+'20;color:'+lclr+';">'+lvl+'</div>'+
+          '<div style="flex:1;">'+
+            '<div style="font-weight:700;font-size:13px;">'+r.name+'</div>'+
+            '<div style="font-size:11px;color:var(--text-muted);">Probabilité: '+r.prob+'/5 | Impact: '+r.impact+'/5 | Score: '+r.score+'</div>'+
+            '<div style="font-size:11px;margin-top:4px;">Mesures: '+r.mesures.join(' · ')+'</div>'+
+          '</div></div>';
+      }).join('')+
+    '</div>'+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_Knowledge — Knowledge Center
+========================================================================== */
+function renderKnowledge(el){
+  var categories = [
+    {icon:'📋',title:'Procédures',count:24,desc:'Procédures opérationnelles et de maintenance',color:'#6366F1'},
+    {icon:'📖',title:'Normes ISO',count:4,desc:'ISO 9001, 14001, 45001, 50001',color:'#10b981'},
+    {icon:'🔧',title:'Manuels techniques',count:48,desc:'Manuels turbines SG et GE, postes',color:'#f59e0b'},
+    {icon:'📷',title:'Photos intervention',count:156,desc:'Documentation visuelle des interventions',color:'#ec4899'},
+    {icon:'🎬',title:'Vidéos tutoriels',count:12,desc:'Formations et démonstrations',color:'#ef4444'},
+    {icon:'📚',title:'Formations',count:8,desc:'Cursus de formation équipe maintenance',color:'#8b5cf6'},
+    {icon:'📄',title:'Standards électriques',count:36,desc:'Normes IEC, NF, NFC applicables',color:'#06b6d4'},
+    {icon:'🏗️',title:'Plans techniques',count:72,desc:'Schémas unifilaires, plans câblage',color:'#f97316'},
+  ];
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.book+' Knowledge Center</h3>'+
+    '<div class="kb-grid">'+
+      categories.map(function(c){
+        return '<div class="kb-card" onclick="toast(\''+c.count+' document(s) disponibles — Module en développement\')">'+
+          '<div class="kb-icon">'+c.icon+'</div>'+
+          '<h4 style="color:'+c.color+';">'+c.title+'</h4>'+
+          '<p>'+c.desc+'</p>'+
+          '<div style="margin-top:8px;font-size:11px;color:var(--text-faint);">'+c.count+' document(s)</div>'+
+        '</div>';
+      }).join('')+
+    '</div>'+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_Workflow — Workflow Center
+========================================================================== */
+function renderWorkflow(el){
+  var permits = DB.permits||[];
+  var tasks = [
+    {title:'Validation Intervention #INT-0042',from:'Technicien A.',status:'current',date:new Date().toLocaleDateString('fr-FR')},
+    {title:'Approbation commande stock',from:'Magasinier B.',status:'done',date:'2026-07-11'},
+    {title:'Permis de travail PT-0087',from:'Responsable HSE',status:'pending',date:'2026-07-13'},
+    {title:'Signature rapport incident',from:'Ingénieur qualité',status:'pending',date:'2026-07-14'},
+  ];
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.flow+' Workflow Center</h3>'+
+    '<div class="wf-chain">'+
+      '<div class="wf-step done">✓ Déclaration</div><span class="wf-arrow">→</span>'+
+      '<div class="wf-step done">✓ Validation</div><span class="wf-arrow">→</span>'+
+      '<div class="wf-step current">● Exécution</div><span class="wf-arrow">→</span>'+
+      '<div class="wf-step pending">○ Clôture</div>'+
+    '</div>'+
+    '<div class="exec-panel" style="margin-top:16px;"><h3>📋 Tâches en attente</h3>'+
+      tasks.map(function(t){
+        var stCls = t.status==='done'?'done':t.status==='current'?'current':'';
+        return '<div class="wf-task">'+
+          '<div class="wft-status '+stCls+'">'+(t.status==='done'?'✓':t.status==='current'?'●':'○')+'</div>'+
+          '<div style="flex:1;"><div style="font-weight:600;font-size:13px;">'+t.title+'</div><div style="font-size:11px;color:var(--text-muted);">De: '+t.from+'</div></div>'+
+          '<div style="font-size:11px;color:var(--text-faint);">'+t.date+'</div>'+
+          (t.status==='current'?'<button class="btn btn-sm btn-primary" onclick="toast(\'Validé !\')">Valider</button>':'')+
+        '</div>';
+      }).join('')+
+    '</div>'+
+  '</div>';
+}
+
+/* =========================================================================
+   GEEM_Audit — Audit Center
+========================================================================== */
+function renderAudit(el){
+  var logs = [];
+  var types = ['Création','Modification','Suppression','Validation','Connexion'];
+  var modules = ['Interventions','Anomalies','Stock','Turbines','Dangers','Permis'];
+  var users = ['Ahmed M.','Fatima Z.','Youssef A.','Mohamed B.','Sarah K.'];
+  for(var i=0;i<20;i++){
+    var dt = new Date(Date.now()-i*3600000*Math.random()*24);
+    logs.push({
+      date:dt.toLocaleDateString('fr-FR')+' '+dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),
+      type:types[Math.floor(Math.random()*types.length)],
+      module:modules[Math.floor(Math.random()*modules.length)],
+      user:users[Math.floor(Math.random()*users.length)],
+      before:Math.random()>.5?'—':'ancienne valeur',
+      after:Math.random()>.5?'—':'nouvelle valeur',
+      ip:'192.168.1.'+Math.floor(Math.random()*254+1),
+    });
+  }
+  el.innerHTML = '<div>'+
+    '<h3 style="margin:0 0 16px;font-size:16px;">'+ICONS.audit+' Audit Center — Traçabilité</h3>'+
+    '<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">'+
+      '<select style="padding:6px 10px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:12px;"><option>Tous les modules</option>'+modules.map(function(m){return '<option>'+m+'</option>';}).join('')+'</select>'+
+      '<select style="padding:6px 10px;border:1px solid var(--border-line);border-radius:6px;background:var(--bg-raised);color:var(--text-primary);font-size:12px;"><option>Toutes les actions</option>'+types.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select>'+
+    '</div>'+
+    '<div class="exec-panel"><h3>📝 Journal des modifications</h3>'+
+      '<div style="font-size:11px;color:var(--text-faint);display:grid;grid-template-columns:140px 1fr 100px 80px;gap:10px;padding:6px 12px;border-bottom:2px solid var(--border-line);font-weight:700;">'+
+        '<span>Date</span><span>Action</span><span>Utilisateur</span><span>IP</span>'+
+      '</div>'+
+      logs.map(function(l){
+        return '<div class="audit-entry">'+
+          '<span style="font-size:11px;color:var(--text-faint);">'+l.date+'</span>'+
+          '<span><span style="color:var(--accent);font-weight:600;">'+l.type+'</span> — '+l.module+'</span>'+
+          '<span>'+l.user+'</span>'+
+          '<span class="audit-ip">'+l.ip+'</span>'+
+        '</div>';
+      }).join('')+
+    '</div>'+
+  '</div>';
 }
 
 /* =========================================================================
