@@ -1627,13 +1627,13 @@ if('serviceWorker' in navigator){
   }
   function updateBadge(){
     if(!navigator.onLine){ quality='offline'; }
-    const cls={good:'conn-good',fair:'conn-fair',slow:'conn-slow',offline:'conn-offline'};
-    const labels={good:'En ligne',fair:'Connexion lente',slow:'Très lent',offline:'Hors ligne'};
-    const dots={good:'●',fair:'◐',slow:'◑',offline:'○'};
-    el.className='show '+cls[quality];
-    el.querySelector('.conn-text').textContent=labels[quality]+(lastPing&&quality!=='offline'?' ('+lastPing+'ms)':'');
+    const cls={online:'online',good:'online',fair:'fair',slow:'slow',offline:'offline'};
+    const labels={online:'En ligne',good:'En ligne',fair:'Connexion lente',slow:'Très lent',offline:'Hors ligne'};
+    const dots={online:'●',good:'●',fair:'◐',slow:'◑',offline:'○'};
+    el.className='show '+(cls[quality]||'offline');
+    el.querySelector('.conn-text').textContent=(labels[quality]||'Hors ligne')+(lastPing&&quality!=='offline'?' ('+lastPing+'ms)':'');
     const dot=el.querySelector('.conn-dot');
-    if(dot) dot.textContent=dots[quality];
+    if(dot) dot.textContent=dots[quality]||'○';
   }
   if(!window.__pingInterval) window.__pingInterval=setInterval(ping,30000);
   window.addEventListener('online',()=>{quality='online';ping();});
@@ -12325,6 +12325,27 @@ function renderSettings(el){
       </div>
     </div>
     <div class="panel">
+      <h3>${ICONS.ai} Clés API IA — Connectivité Internet</h3>
+      <p style="color:var(--text-muted);font-size:13.5px;">Configurez vos clés API gratuites pour activer l'IA réelle (Chat, Vision, prédictions). Sans clé, l'application fonctionne en mode hors ligne avec les règles intégrées.</p>
+      <div style="font-size:12px;color:var(--text-faint);margin-bottom:12px;">
+        Obtenez vos clés gratuites :<br>
+        • <a href="https://openrouter.ai/keys" target="_blank" style="color:var(--accent);">OpenRouter</a> — 50 requêtes/jour gratuites (LLM + Vision)<br>
+        • <a href="https://console.groq.com/keys" target="_blank" style="color:var(--accent);">Groq</a> — 1000 requêtes/jour gratuites (LLM ultra-rapide)
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">OpenRouter API Key</label>
+        <input type="password" id="settingsKeyOR" value="${esc(GEEM_Connect.getKey('openrouter'))}" style="width:100%;max-width:400px;padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;font-size:12px;" placeholder="sk-or-v1-...">
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Groq API Key</label>
+        <input type="password" id="settingsKeyGroq" value="${esc(GEEM_Connect.getKey('groq'))}" style="width:100%;max-width:400px;padding:8px 10px;border:1px solid var(--border-line);border-radius:6px;font-size:12px;" placeholder="gsk_...">
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="btn btn-primary" id="saveApiKeys">${ICONS.check} Sauvegarder les clés</button>
+        <span style="font-size:11px;color:var(--text-faint);">${GEEM_Connect.hasAnyKey() ? '✅ IA connectée — ' + (GEEM_Connect.hasKey('openrouter') ? 'OpenRouter' : '') + (GEEM_Connect.hasKey('openrouter') && GEEM_Connect.hasKey('groq') ? ' + ' : '') + (GEEM_Connect.hasKey('groq') ? 'Groq' : '') : '⚠️ Aucune clé configurée — mode hors ligne'}</span>
+      </div>
+    </div>
+    <div class="panel">
       <h3>Sécurité</h3>
       <p style="color:var(--text-muted);font-size:13.5px;">Protégez l'accès à l'application avec un code à 4 chiffres, demandé à chaque ouverture sur cet appareil.</p>
       <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap;">
@@ -12450,6 +12471,15 @@ function renderSettings(el){
     const val = document.getElementById('userNameInput').value.trim();
     setUserName(val);
     toast(val ? 'Nom enregistré : '+val : 'Nom effacé.');
+    renderContent();
+  };
+
+  document.getElementById('saveApiKeys').onclick = ()=>{
+    const orKey = document.getElementById('settingsKeyOR').value.trim();
+    const gKey = document.getElementById('settingsKeyGroq').value.trim();
+    GEEM_Connect.setKey('openrouter', orKey);
+    GEEM_Connect.setKey('groq', gKey);
+    toast(GEEM_Connect.hasAnyKey() ? 'Clés API sauvegardées — IA connectée' : 'Clés effacées — mode hors ligne');
     renderContent();
   };
 
@@ -13332,7 +13362,7 @@ function renderAIChat(el){
           <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366F1);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;">${ICONS.ai}</div>
           <div><div style="font-weight:700;font-size:14px;">AI Copilot Maintenance</div><div style="font-size:11px;color:var(--text-faint);">Aftissat — ${ctx.turbinesTotal} turbines — ${ctx.disponibilite}% dispo</div></div>
           <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-            ${GEEM_Connect.hasAnyKey() ? '<span class="live-stream-badge" style="background:#10b98120;color:#10b981;">● IA Connectée</span>' : '<span class="live-stream-badge" style="background:#f59e0b20;color:#f59e0b;" onclick="GEEM_Connect._showSettings && GEEM_Connect._showSettings()" title="Configurer clé API">● Hors ligne</span>'}
+            ${GEEM_Connect.hasAnyKey() ? '<span class="live-stream-badge" style="background:#10b98120;color:#10b981;">● IA Connectée</span>' : '<span class="live-stream-badge" style="background:#f59e0b20;color:#f59e0b;cursor:pointer;" onclick="document.querySelector(\'[data-nav=settings]\')?.click()" title="Configurer clé API dans Paramètres">● Hors ligne</span>'}
           </div>
         </div>
         <div class="ai-kpi-grid" style="padding:8px 12px;border-bottom:1px solid var(--border-line);">
